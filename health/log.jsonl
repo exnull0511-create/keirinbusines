@@ -322,3 +322,4 @@
 {"checked_at": "2026-11-29T07:58:25+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2026-11-29T08:28:45+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2026-11-29T08:59:25+09:00", "ok": true, "problems": [], "notes": ["最新のオッズ記録: 08:54（5分前）"], "actions": []}
+{"checked_at": "2026-11-29T09:06:27+09:00", "ok": false, "problems": ["毎朝の収集で前日（2026-11-28）のレース結果が保存されていない（自動で起動した）"], "notes": ["最新のオッズ記録: 09:00（6分前）"], "actions": ["毎朝の収集を起動"]}
