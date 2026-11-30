@@ -123,6 +123,10 @@ function brief(x) {
   if (nk.try) out.push(`中割${nk.ok}/${nk.try}`);
   return out.join("　");
 }
+// 終わったかどうかは締切の5分後を過ぎたかで判断（出走表のデータは朝に取ったきりで「終了」が更新されないため）
+const nowHM = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
+const addMin = (hm, m) => { const [h, mi] = hm.split(":").map(Number), t = h * 60 + mi + m; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
+setInterval(() => T && drawToday(), 60000);
 function drawToday() {
   const el = document.getElementById("today");
   if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
@@ -138,7 +142,8 @@ function drawToday() {
       return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(e.pref || "")} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
         <div class="s">${esc(brief(x))}</div></div><div class="hide">${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
     }).join("") + "</div>").join("");
-    return `<div class="card race ${r.finished ? "fin" : ""}"><h2>${esc(r.venue)} ${r.race_no}R <span class="tag">${esc(r.race_type || "")} 締切${esc(r.close_time || "")}${r.finished ? "（終了）" : ""}</span></h2>${body}</div>`;
+    const done = r.finished || (T.date === dt && r.close_time && nowHM() > addMin(r.close_time, 5));
+    return `<div class="card race ${done ? "fin" : ""}"><h2>${esc(r.venue)} ${r.race_no}R <span class="tag">${esc(r.race_type || "")} 締切${esc(r.close_time || "")}${done ? "（終了）" : ""}</span></h2>${body}</div>`;
   }).join("");
 }
 async function loadToday() {
