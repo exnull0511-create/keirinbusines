@@ -26,13 +26,21 @@ main{padding:10px 12px 40px;max-width:720px;margin:auto}
 .rec .h{display:flex;justify-content:space-between}.rec .n{color:var(--sub);margin-top:2px}
 a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .hide{display:none}
+.tabs{display:flex;gap:6px;margin-top:8px}.tabs button{flex:1;font:inherit;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.tabs button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+.race h2{font-size:15px;margin:0 0 4px}.ln{border-left:3px solid var(--acc);margin:8px 0 4px;padding-left:8px}
+.ln .lt{font-size:12px;color:var(--sub)}.rr{padding:5px 0;border-top:1px dashed var(--line);cursor:pointer}
+.rr:first-of-type{border-top:0}.rr .a{display:flex;justify-content:space-between;gap:6px}
+.rr .s{font-size:12px;color:var(--sub)}.no{display:inline-block;min-width:20px;text-align:center;font-weight:700;margin-right:4px;border:1px solid var(--line);border-radius:4px}
+.fin{opacity:.55}
 </style>
 </head>
 <body>
 <header>
   <h1>選手カルテ（S級・直近3節）</h1>
   <div class="meta" id="meta">読み込み中…</div>
-  <div class="bar">
+  <div class="tabs"><button id="t1" class="on" type="button">今日のレース</button><button id="t2" type="button">選手で探す</button></div>
+  <div class="bar hide" id="bar2">
     <input id="q" placeholder="選手名で検索（例：古性）" autocomplete="off">
     <select id="sort">
       <option value="n">分析数順</option>
@@ -45,7 +53,8 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
   </div>
 </header>
 <main>
-  <div id="list"></div>
+  <div id="today"></div>
+  <div id="list" class="hide"></div>
   <p class="note">映像（最終1周半のダイジェスト）をAIに見せて記録したもの。上位3着の答え合わせが公式結果と合ったレースだけ使っています。1人あたり数レースしかないので、回数が少ない項目は「傾向のヒント」として見てください。カッコ内は回数。</p>
 </main>
 <script>
@@ -100,10 +109,61 @@ function draw() {
   document.getElementById("list").innerHTML = a.slice(0, 80).map(([n, x]) => card(n, x)).join("") ||
     '<p class="note">該当する選手がいません。</p>';
 }
+const RAW = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/";
+const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+let D = {}, T = null;
+function brief(x) {
+  if (!x) return "カルテなし";
+  const top = Object.entries(x.tactic || {}).filter(([k]) => k && k !== "null").sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k}${v}`).join("・");
+  const w = Object.entries(x.where || {}).sort((a, b) => b[1] - a[1])[0];
+  const b = x.bante, bl = x.blocked, nk = x.nakawari, out = [`${x.n}走`, top];
+  if (w) out.push(`仕掛け:${w[0]}`);
+  if (b.n) out.push(`番手${b.n}回(止め${b.block_ok}/${b.block_try}・番捲${b.makuri})`);
+  if (bl.n) out.push(`横:耐${bl.held}/${bl.n}`);
+  if (nk.try) out.push(`中割${nk.ok}/${nk.try}`);
+  return out.join("　");
+}
+function drawToday() {
+  const el = document.getElementById("today");
+  if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
+  const rs = T.races.filter(r => r.entries.some(e => String(e.class || "").startsWith("S")))
+    .sort((a, b) => (a.close_time || "").localeCompare(b.close_time || ""));
+  if (!rs.length) { el.innerHTML = `<p class="note">${T.date} はS級のレースがありません。</p>`; return; }
+  el.innerHTML = `<p class="note">${T.date} のS級 ${rs.length}レース（締切順）。ラインの並び順に表示。名前をタップで詳しいカルテ。</p>` + rs.map(r => {
+    const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
+    const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
+    const tac = r.tactics || {};
+    const body = lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map((c, i) => {
+      const e = ent[c] || {}, x = D[e.name];
+      return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(e.pref || "")} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
+        <div class="s">${esc(brief(x))}</div></div><div class="hide">${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+    }).join("") + "</div>").join("");
+    return `<div class="card race ${r.finished ? "fin" : ""}"><h2>${esc(r.venue)} ${r.race_no}R <span class="tag">${esc(r.race_type || "")} 締切${esc(r.close_time || "")}${r.finished ? "（終了）" : ""}</span></h2>${body}</div>`;
+  }).join("");
+}
+async function loadToday() {
+  try {
+    const res = await fetch(RAW + "live/" + dt + ".json.gz?t=" + Date.now());
+    if (!res.ok) throw 0;
+    const txt = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    T = JSON.parse(txt);
+  } catch (e) { T = {date: dt, races: []}; }
+  drawToday();
+}
+function tab(n) {
+  document.getElementById("t1").classList.toggle("on", n === 1);
+  document.getElementById("t2").classList.toggle("on", n === 2);
+  document.getElementById("today").classList.toggle("hide", n !== 1);
+  document.getElementById("list").classList.toggle("hide", n !== 2);
+  document.getElementById("bar2").classList.toggle("hide", n !== 2);
+}
+document.getElementById("t1").onclick = () => tab(1);
+document.getElementById("t2").onclick = () => tab(2);
+loadToday();
 fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
-  R = Object.entries(d.riders);
+  D = d.riders; R = Object.entries(d.riders);
   document.getElementById("meta").textContent = `${R.length}人・${d.races}レース分析　更新 ${d.updated_at.replace("T", " ").slice(5, 16)}`;
-  draw();
+  draw(); drawToday();
 }).catch(() => document.getElementById("meta").textContent = "まだ集計がありません（分析が終わると表示されます）");
 document.getElementById("q").oninput = draw;
 document.getElementById("sort").onchange = draw;
