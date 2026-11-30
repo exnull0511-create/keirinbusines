@@ -152,8 +152,12 @@ async function loadToday() {
     if (!res.ok) throw 0;
     const txt = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text();
     T = JSON.parse(txt);
-  } catch (e) { T = {date: dt, races: []}; }
-  drawToday();
+    drawToday();
+  } catch (e) {
+    // 今日の出走表は、オッズ監視が朝に全レースを取得・採点してから保存する（8時過ぎ）。それまでは待って読み直す
+    document.getElementById("today").innerHTML = `<p class="note">${dt} の出走表を準備中です（毎朝8時過ぎに出ます）。2分ごとに自動で読み直します。</p>`;
+    setTimeout(loadToday, 120000);
+  }
 }
 function tab(n) {
   document.getElementById("t1").classList.toggle("on", n === 1);
