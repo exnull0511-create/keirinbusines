@@ -379,6 +379,13 @@ def main(argv=None):
             ai.update(ready=True, busy=False, at=time.time())
 
     if todo:
+        # 採点は数分かかるので、先に出走表だけ保存しておく（選手カルテの「今日のレース」が朝から見られるように）
+        if not (a.data / "live" / f"{d.isoformat()}.json.gz").exists():
+            try:
+                from ai.live import write_live
+                write_live(a.data, d, None, list(R.values()), score=False)
+            except Exception as e:
+                print("  ! 出走表の先行保存に失敗", e, flush=True)
         threading.Thread(target=_score, daemon=True).start()
     folder = a.data / "odds_ts" / d.isoformat()
     folder.mkdir(parents=True, exist_ok=True)

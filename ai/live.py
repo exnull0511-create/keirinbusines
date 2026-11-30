@@ -44,13 +44,16 @@ def score_races(meta, history, todays):
     return out
 
 
-def write_live(data, d, meta, todays):
-    """当日のレースをAIで採点し、DIR/live/日付.json.gz に保存。戻り値: race_id -> 採点結果"""
+def write_live(data, d, meta, todays, score=True):
+    """当日のレースをAIで採点し、DIR/live/日付.json.gz に保存。戻り値: race_id -> 採点結果
+    score=False なら採点せずに出走表だけ保存する（朝いちばんに画面へ出すため。採点が済むと上書きされる）"""
     todays = [r for r in todays if r.get("entries")]
     with_odds = [r for r in todays if r.get("odds", {}).get("3連単")]  # 前日などオッズ未発売のレースは採点しない
-    history = [r for r in load_races(data) if r["date"] < d.isoformat()]
-    history += [r for r in with_odds if r["result"]]
-    scores = score_races(meta, history, with_odds) if with_odds else {}
+    scores = {}
+    if score and with_odds:
+        history = [r for r in load_races(data) if r["date"] < d.isoformat()]
+        history += [r for r in with_odds if r["result"]]
+        scores = score_races(meta, history, with_odds)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds")
     rows = []
     for r in todays:
@@ -67,7 +70,7 @@ def write_live(data, d, meta, todays):
     out = data / "live"
     out.mkdir(parents=True, exist_ok=True)
     with gzip.open(out / f"{d.isoformat()}.json.gz", "wt", encoding="utf-8") as f:
-        json.dump({"date": d.isoformat(), "updated_at": now, "model_last_date": meta["last_date"], "races": rows}, f, ensure_ascii=False)
+        json.dump({"date": d.isoformat(), "updated_at": now, "model_last_date": (meta or {}).get("last_date"), "races": rows}, f, ensure_ascii=False)
     print(d, "races:", len(rows), "scored:", len(scores))
     return scores
 
