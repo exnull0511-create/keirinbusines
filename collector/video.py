@@ -3,7 +3,7 @@
 
   python -m collector.video run --data DIR [--days 30] [--limit 1000] [--workers 8] [--minutes 330]
 
-  無料枠でゆっくり回すとき: --workers 1 --interval 90（1日の上限に達したらその日は終了し、翌日に続きから）
+  毎日の追加分（video-slow）: --mode karte --workers 2 --interval 5（無料枠のキーで回すなら --workers 1 --interval 90。1日の上限に達したら翌日に続きから）
   ワークフロー video-slow が毎日 17:23 JST（無料枠の1日の回数がリセットされた後）にこの形で回す。
 
   選手カルテ用（S級、直近3節）: python -m collector.video run --data DIR --mode karte [--since 2026-10-01]

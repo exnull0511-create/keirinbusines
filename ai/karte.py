@@ -1,7 +1,7 @@
 """
 選手カルテの集計。映像分析（collector/video.py --mode karte）の結果を選手ごとにまとめる。
   python -m ai.karte --data DIR
-読むもの: DIR/video_karte/*.jsonl.gz（確認問題の上位3着が公式結果と一致したレースだけ使う）、DIR/races/
+選手ごとに直近3節だけを使う。読むもの: DIR/video_karte/*.jsonl.gz（確認問題の上位3着が公式結果と一致したレースだけ使う）、DIR/races/
 保存先: DIR/karte/riders.json
   {"updated_at", "races", "riders": {選手名: {
       "class", "pref", "n"（分析レース数）, "meets"（節の数）,
@@ -46,6 +46,14 @@ def main(argv=None):
                 r = json.loads(l)
                 if r["race_id"] in vids:
                     races[r["race_id"]] = r
+    # 選手ごとに直近3節だけを使う（節 = race_id の先頭10桁。新しい節が入ったら古い節は外れる）
+    last = {}
+    for rid, r in races.items():
+        for e in r["entries"]:
+            last.setdefault(e["name"], {})
+            m = last[e["name"]]
+            m[rid[:10]] = max(m.get(rid[:10], ""), r["date"])
+    keep = {n: set(sorted(m, key=m.get)[-3:]) for n, m in last.items()}
     K = {}
     for rid, x in sorted(vids.items(), key=lambda t: t[1]["date"], reverse=True):
         r = races.get(rid)
@@ -55,7 +63,7 @@ def main(argv=None):
         rank = {y["car"]: y["rank"] for y in r["result"]}
         for v in x["result"].get("riders", []):
             e = ent.get(v.get("car"))
-            if not e:
+            if not e or rid[:10] not in keep.get(e["name"], ()):
                 continue
             k = K.setdefault(e["name"], {"class": e.get("class"), "pref": e.get("pref"), "n": 0, "meets": set(),
                                          "tactic": collections.Counter(), "where": collections.Counter(), "pos": [],
