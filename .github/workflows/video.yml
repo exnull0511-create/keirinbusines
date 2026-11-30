@@ -39,3 +39,16 @@ jobs:
             --workers "${{ github.event.inputs.workers || '1' }}" --mode "${{ github.event.inputs.mode || 'eval' }}"
       - if: always()
         run: bash tools/data_branch.sh push "video shard ${{ matrix.shard }}"
+
+  karte:
+    # カルテ用の分析が終わったら、選手ごとに集計して karte/riders.json を作る（docs/karte.html が読む）
+    needs: video
+    if: always() && github.event.inputs.mode == 'karte'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: bash tools/data_branch.sh checkout
+      - run: python -m ai.karte --data data
+      - run: bash tools/data_branch.sh push "選手カルテの集計"

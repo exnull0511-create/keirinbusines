@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>選手カルテ（S級・直近3節）</title>
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--sub:#6b6a66;--line:#e4e2dc;--acc:#2f6f4f;--warn:#b5562c}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--ink:#ecebe6;--sub:#a09e98;--line:#363532;--acc:#7cc39b;--warn:#e88e63}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:12px 14px 8px;border-bottom:1px solid var(--line);z-index:2}
+h1{font-size:17px;margin:0 0 6px}.meta{color:var(--sub);font-size:12px}
+input,select{font:inherit;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+.bar{display:flex;gap:6px;margin-top:8px}.bar input{flex:1;min-width:0}
+main{padding:10px 12px 40px;max-width:720px;margin:auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:10px 0}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;cursor:pointer}
+.nm{font-weight:700;font-size:16px}.tag{color:var(--sub);font-size:12px}
+.sum{color:var(--sub);font-size:13px;margin-top:2px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.box{border:1px solid var(--line);border-radius:8px;padding:8px}
+.box b{display:block;font-size:12px;color:var(--sub);font-weight:600;margin-bottom:2px}
+.big{font-size:18px;font-weight:700}.small{font-size:12px;color:var(--sub)}
+.chips span{display:inline-block;border:1px solid var(--line);border-radius:99px;padding:1px 8px;margin:2px 3px 0 0;font-size:12px}
+.rec{border-top:1px dashed var(--line);padding:7px 0;font-size:13px}
+.rec .h{display:flex;justify-content:space-between}.rec .n{color:var(--sub);margin-top:2px}
+a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
+.hide{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>選手カルテ（S級・直近3節）</h1>
+  <div class="meta" id="meta">読み込み中…</div>
+  <div class="bar">
+    <input id="q" placeholder="選手名で検索（例：古性）" autocomplete="off">
+    <select id="sort">
+      <option value="n">分析数順</option>
+      <option value="sen">先行・カマシが多い順</option>
+      <option value="maku">捲りが多い順</option>
+      <option value="block">番手のブロック成功順</option>
+      <option value="tai">横の耐久が強い順</option>
+      <option value="naka">中割り成功順</option>
+    </select>
+  </div>
+</header>
+<main>
+  <div id="list"></div>
+  <p class="note">映像（最終1周半のダイジェスト）をAIに見せて記録したもの。上位3着の答え合わせが公式結果と合ったレースだけ使っています。1人あたり数レースしかないので、回数が少ない項目は「傾向のヒント」として見てください。カッコ内は回数。</p>
+</main>
+<script>
+const URL_ = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/karte/riders.json";
+let R = [];
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const chips = o => Object.entries(o || {}).filter(([k]) => k && k !== "null").sort((a, b) => b[1] - a[1])
+  .map(([k, v]) => `<span>${esc(k)} ${v}</span>`).join("") || '<span class="small">記録なし</span>';
+function score(k, x) {
+  const t = x.tactic || {}, b = x.bante, bl = x.blocked, nk = x.nakawari;
+  if (k === "sen") return ((t["先行"] || 0) + (t["カマシ"] || 0)) / x.n;
+  if (k === "maku") return ((t["捲り"] || 0) + (t["巻き返し"] || 0)) / x.n;
+  if (k === "block") return b.block_try ? b.block_ok / b.block_try + b.block_try / 100 : -1;
+  if (k === "tai") return bl.n ? bl.held / bl.n + bl.n / 100 : -1;
+  if (k === "naka") return nk.try ? nk.ok / nk.try + nk.try / 100 : -1;
+  return x.n;
+}
+function card(name, x) {
+  const b = x.bante, bl = x.blocked, nk = x.nakawari;
+  const role = Object.entries(x.role || {}).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k}${v}`).join("・");
+  const fol = b.follow || {};
+  const folN = Object.values(fol).reduce((s, v) => s + v, 0);
+  const recs = (x.recent || []).map(r => `<div class="rec"><div class="h"><span>${esc(r.date.slice(5))} ${esc(r.venue)}${r.race_no}R <span class="small">${esc(r.race_type || "")}</span></span><span>${esc(r.rank)}着</span></div>
+    <div>${esc(r.role)}／${esc(r.tactic)}${r.where && r.where !== "仕掛けず" ? `／${esc(r.where)}から` + (r.pos ? `（前から${r.pos}番手）` : "") : ""}</div>
+    <div class="n">${esc(r.note)} ${r.video ? `<a href="${esc(r.video)}" target="_blank" rel="noopener">映像</a>` : ""}</div></div>`).join("");
+  return `<div class="card"><div class="top" onclick="this.parentNode.querySelector('.det').classList.toggle('hide')">
+    <span class="nm">${esc(name)}</span><span class="tag">${esc(x.class || "")} ${esc(x.pref || "")}・${x.n}走/${x.meets}節</span></div>
+    <div class="sum">立場：${esc(role)}</div>
+    <div class="det hide">
+      <div class="grid">
+        <div class="box"><b>取った戦法</b><div class="chips">${chips(x.tactic)}</div></div>
+        <div class="box"><b>仕掛けた場所</b><div class="chips">${chips(x.where)}</div>
+          <div class="small">仕掛けた時の位置：${x.start_pos_avg ? "前から平均" + x.start_pos_avg + "番手" : "—"}</div></div>
+        <div class="box"><b>番手のとき（${b.n}回）</b>
+          <div class="small">追走：${folN ? Object.entries(fol).map(([k, v]) => `${esc(k)}${v}`).join("・") : "—"}</div>
+          <div class="small">ブロック：${b.block_try ? `${b.block_ok}/${b.block_try}回止めた（${pct(b.block_ok, b.block_try)}）` : "しなかった/機会なし"}</div>
+          <div class="small">番手捲り：${b.n ? `${b.makuri}/${b.n}回` : "—"}</div></div>
+        <div class="box"><b>横に来られた時（${bl.n}回）</b>
+          ${bl.n ? `<div class="big">${pct(bl.held, bl.n)}</div><div class="small">耐えた${bl.held}・下げた${bl.down}・飛ばされた${bl.off}</div>` : '<div class="small">記録なし</div>'}</div>
+        <div class="box" style="grid-column:1/-1"><b>直線の中割り</b>
+          ${nk.try ? `<span class="big">${nk.ok}/${nk.try}</span> <span class="small">割って伸びた／割りに行った回数</span>` : '<span class="small">割りに行った記録なし</span>'}</div>
+      </div>
+      ${recs}
+    </div></div>`;
+}
+function draw() {
+  const q = document.getElementById("q").value.trim(), k = document.getElementById("sort").value;
+  let a = R.filter(([n]) => !q || n.replace(/\s/g, "").includes(q.replace(/\s/g, "")));
+  if (k !== "n") a = a.filter(([, x]) => score(k, x) >= 0);
+  a.sort((p, c) => score(k, c[1]) - score(k, p[1]));
+  document.getElementById("list").innerHTML = a.slice(0, 80).map(([n, x]) => card(n, x)).join("") ||
+    '<p class="note">該当する選手がいません。</p>';
+}
+fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
+  R = Object.entries(d.riders);
+  document.getElementById("meta").textContent = `${R.length}人・${d.races}レース分析　更新 ${d.updated_at.replace("T", " ").slice(5, 16)}`;
+  draw();
+}).catch(() => document.getElementById("meta").textContent = "まだ集計がありません（分析が終わると表示されます）");
+document.getElementById("q").oninput = draw;
+document.getElementById("sort").onchange = draw;
+</script>
+</body>
+</html>

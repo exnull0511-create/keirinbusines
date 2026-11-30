@@ -1,0 +1,110 @@
+"""
+選手カルテの集計。映像分析（collector/video.py --mode karte）の結果を選手ごとにまとめる。
+  python -m ai.karte --data DIR
+読むもの: DIR/video_karte/*.jsonl.gz（確認問題の上位3着が公式結果と一致したレースだけ使う）、DIR/races/
+保存先: DIR/karte/riders.json
+  {"updated_at", "races", "riders": {選手名: {
+      "class", "pref", "n"（分析レース数）, "meets"（節の数）,
+      "tactic": {戦法: 回数}, "where": {仕掛けた場所: 回数}, "start_pos_avg"（仕掛けた時の前からの位置の平均）,
+      "role": {立場: 回数},
+      "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
+      "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
+      "nakawari": {"try", "ok"},
+      "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "note", "video"}]  新しい順
+  }}}
+ダッシュボード docs/karte.html が読む。
+"""
+import argparse
+import collections
+import glob
+import gzip
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+JST = timezone(timedelta(hours=9))
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", type=Path, required=True)
+    a = ap.parse_args(argv)
+    vids = {}
+    for f in glob.glob(str(a.data / "video_karte" / "*.jsonl.gz")):
+        for l in gzip.open(f, "rt", encoding="utf-8"):
+            try:
+                x = json.loads(l)
+            except Exception:
+                continue
+            if x.get("result") and (x.get("check") or {}).get("top3"):
+                vids[x["race_id"]] = x
+    races = {}
+    for d in sorted({x["date"] for x in vids.values()}):
+        p = a.data / "races" / d[:4] / f"{d}.jsonl.gz"
+        if p.exists():
+            for l in gzip.open(p, "rt", encoding="utf-8"):
+                r = json.loads(l)
+                if r["race_id"] in vids:
+                    races[r["race_id"]] = r
+    K = {}
+    for rid, x in sorted(vids.items(), key=lambda t: t[1]["date"], reverse=True):
+        r = races.get(rid)
+        if not r:
+            continue
+        ent = {e["car"]: e for e in r["entries"]}
+        rank = {y["car"]: y["rank"] for y in r["result"]}
+        for v in x["result"].get("riders", []):
+            e = ent.get(v.get("car"))
+            if not e:
+                continue
+            k = K.setdefault(e["name"], {"class": e.get("class"), "pref": e.get("pref"), "n": 0, "meets": set(),
+                                         "tactic": collections.Counter(), "where": collections.Counter(), "pos": [],
+                                         "role": collections.Counter(),
+                                         "bante": {"n": 0, "follow": collections.Counter(), "block_try": 0, "block_ok": 0, "makuri": 0},
+                                         "blocked": {"n": 0, "held": 0, "down": 0, "off": 0},
+                                         "nakawari": {"try": 0, "ok": 0}, "recent": []})
+            k["n"] += 1
+            k["meets"].add(rid[:10])
+            k["tactic"][v.get("tactic")] += 1
+            k["role"][v.get("role")] += 1
+            if v.get("start_where") and v["start_where"] != "仕掛けず":
+                k["where"][v["start_where"]] += 1
+                if isinstance(v.get("start_pos"), int):
+                    k["pos"].append(v["start_pos"])
+            if v.get("role") == "番手":
+                b = k["bante"]
+                b["n"] += 1
+                if v.get("follow"):
+                    b["follow"][v["follow"]] += 1
+                if v.get("block") in ("した・止めた", "した・止められず"):
+                    b["block_try"] += 1
+                    b["block_ok"] += v["block"] == "した・止めた"
+                b["makuri"] += v.get("bante_makuri") == "した"
+            bl = v.get("blocked")
+            if bl and bl != "されなかった":
+                k["blocked"]["n"] += 1
+                k["blocked"][{"耐えた": "held", "位置を下げた": "down", "飛ばされた": "off"}[bl]] += 1
+            if v.get("nakawari") in ("割って伸びた", "割ろうとして詰まった"):
+                k["nakawari"]["try"] += 1
+                k["nakawari"]["ok"] += v["nakawari"] == "割って伸びた"
+            if len(k["recent"]) < 15:
+                k["recent"].append({"date": r["date"], "venue": r["venue"], "race_no": r["race_no"], "race_type": r.get("race_type"),
+                                    "role": v.get("role"), "tactic": v.get("tactic"), "where": v.get("start_where"),
+                                    "pos": v.get("start_pos"), "rank": rank.get(v["car"]), "note": (v.get("evidence") or "")[:120],
+                                    "video": x.get("video_url")})
+    out = {}
+    for name, k in K.items():
+        out[name] = {**{x: k[x] for x in ("class", "pref", "n")}, "meets": len(k["meets"]),
+                     "tactic": dict(k["tactic"].most_common()), "where": dict(k["where"]),
+                     "start_pos_avg": round(sum(k["pos"]) / len(k["pos"]), 1) if k["pos"] else None,
+                     "role": dict(k["role"]),
+                     "bante": {**k["bante"], "follow": dict(k["bante"]["follow"])},
+                     "blocked": k["blocked"], "nakawari": k["nakawari"], "recent": k["recent"]}
+    res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
+    (a.data / "karte").mkdir(parents=True, exist_ok=True)
+    (a.data / "karte" / "riders.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    print("カルテ", len(out), "人", len(races), "レース", flush=True)
+
+
+if __name__ == "__main__":
+    main()
