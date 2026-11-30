@@ -49,6 +49,7 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
       <option value="block">番手のブロック成功順</option>
       <option value="tai">横の耐久が強い順</option>
       <option value="naka">中割り成功順</option>
+      <option value="lap">上りが速い順（レース内順位）</option>
     </select>
   </div>
 </header>
@@ -70,6 +71,7 @@ function score(k, x) {
   if (k === "maku") return ((t["捲り"] || 0) + (t["巻き返し"] || 0)) / x.n;
   if (k === "block") return b.block_try ? b.block_ok / b.block_try + b.block_try / 100 : -1;
   if (k === "tai") return bl.n ? bl.held / bl.n + bl.n / 100 : -1;
+  if (k === "lap") return x.lap_rk_avg ? 100 - x.lap_rk_avg + x.lap_n / 1000 : -1;
   if (k === "naka") return nk.try ? nk.ok / nk.try + nk.try / 100 : -1;
   return x.n;
 }
@@ -78,7 +80,7 @@ function card(name, x) {
   const role = Object.entries(x.role || {}).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k}${v}`).join("・");
   const fol = b.follow || {};
   const folN = Object.values(fol).reduce((s, v) => s + v, 0);
-  const recs = (x.recent || []).map(r => `<div class="rec"><div class="h"><span>${esc(r.date.slice(5))} ${esc(r.venue)}${r.race_no}R <span class="small">${esc(r.race_type || "")}</span></span><span>${esc(r.rank)}着</span></div>
+  const recs = (x.recent || []).map(r => `<div class="rec"><div class="h"><span>${esc(r.date.slice(5))} ${esc(r.venue)}${r.race_no}R <span class="small">${esc(r.race_type || "")}</span></span><span>${esc(r.rank)}着${r.lap ? `　上り${r.lap}${r.lap_rk ? `（${r.lap_rk}位）` : ""}` : ""}</span></div>
     <div>${esc(r.role)}／${esc(r.tactic)}${r.where && r.where !== "仕掛けず" ? `／${esc(r.where)}から` + (r.pos ? `（前から${r.pos}番手）` : "") : ""}</div>
     <div class="n">${esc(r.note)} ${r.video ? `<a href="${esc(r.video)}" target="_blank" rel="noopener">映像</a>` : ""}</div></div>`).join("");
   return `<div class="card"><div class="top" onclick="this.parentNode.querySelector('.det').classList.toggle('hide')">
@@ -95,7 +97,8 @@ function card(name, x) {
           <div class="small">番手捲り：${b.n ? `${b.makuri}/${b.n}回` : "—"}</div></div>
         <div class="box"><b>横に来られた時（${bl.n}回）</b>
           ${bl.n ? `<div class="big">${pct(bl.held, bl.n)}</div><div class="small">耐えた${bl.held}・下げた${bl.down}・飛ばされた${bl.off}</div>` : '<div class="small">記録なし</div>'}</div>
-        <div class="box" style="grid-column:1/-1"><b>直線の中割り</b>
+        <div class="box"><b>上りタイム</b>${x.lap_rk_avg ? `<span class="big">平均${x.lap_rk_avg}位</span> <span class="small">上り3位以内 ${x.lap_top3}/${x.lap_n}回（レース内の速さの順位。タイムはバンクの大きさで違うため）</span>` : '<span class="small">記録なし</span>'}</div>
+        <div class="box"><b>直線の中割り</b>
           ${nk.try ? `<span class="big">${nk.ok}/${nk.try}</span> <span class="small">割って伸びた／割りに行った回数</span>` : '<span class="small">割りに行った記録なし</span>'}</div>
       </div>
       ${recs}
@@ -121,6 +124,7 @@ function brief(x) {
   if (b.n) out.push(`番手${b.n}回(止め${b.block_ok}/${b.block_try}・番捲${b.makuri})`);
   if (bl.n) out.push(`横:耐${bl.held}/${bl.n}`);
   if (nk.try) out.push(`中割${nk.ok}/${nk.try}`);
+  if (x.lap_rk_avg) out.push(`上り平均${x.lap_rk_avg}位`);
   return out.join("　");
 }
 // 終わったかどうかは締切の5分後を過ぎたかで判断（出走表のデータは朝に取ったきりで「終了」が更新されないため）

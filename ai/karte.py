@@ -9,8 +9,8 @@
       "role": {立場: 回数},
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
-      "nakawari": {"try", "ok"},
-      "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "note", "video"}]  新しい順
+      "nakawari": {"try", "ok"}, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
+      "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
 """
@@ -61,6 +61,9 @@ def main(argv=None):
             continue
         ent = {e["car"]: e for e in r["entries"]}
         rank = {y["car"]: y["rank"] for y in r["result"]}
+        # 上りタイム（最後の半周）と、そのレースで何番目に速かったか
+        lap = {y["car"]: y.get("last_lap") for y in r["result"] if isinstance(y.get("last_lap"), (int, float))}
+        lap_rk = {c: 1 + sum(t < lap[c] for t in lap.values()) for c in lap}
         for v in x["result"].get("riders", []):
             e = ent.get(v.get("car"))
             if not e or rid[:10] not in keep.get(e["name"], ()):
@@ -70,8 +73,10 @@ def main(argv=None):
                                          "role": collections.Counter(),
                                          "bante": {"n": 0, "follow": collections.Counter(), "block_try": 0, "block_ok": 0, "makuri": 0},
                                          "blocked": {"n": 0, "held": 0, "down": 0, "off": 0},
-                                         "nakawari": {"try": 0, "ok": 0}, "recent": []})
+                                         "nakawari": {"try": 0, "ok": 0}, "recent": [], "laps": []})
             k["n"] += 1
+            if v["car"] in lap_rk:
+                k["laps"].append(lap_rk[v["car"]])
             k["meets"].add(rid[:10])
             k["tactic"][v.get("tactic")] += 1
             k["role"][v.get("role")] += 1
@@ -98,7 +103,8 @@ def main(argv=None):
             if len(k["recent"]) < 15:
                 k["recent"].append({"date": r["date"], "venue": r["venue"], "race_no": r["race_no"], "race_type": r.get("race_type"),
                                     "role": v.get("role"), "tactic": v.get("tactic"), "where": v.get("start_where"),
-                                    "pos": v.get("start_pos"), "rank": rank.get(v["car"]), "note": (v.get("evidence") or "")[:120],
+                                    "pos": v.get("start_pos"), "rank": rank.get(v["car"]),
+                                    "lap": lap.get(v["car"]), "lap_rk": lap_rk.get(v["car"]), "note": (v.get("evidence") or "")[:120],
                                     "video": x.get("video_url")})
     out = {}
     for name, k in K.items():
@@ -107,6 +113,9 @@ def main(argv=None):
                      "start_pos_avg": round(sum(k["pos"]) / len(k["pos"]), 1) if k["pos"] else None,
                      "role": dict(k["role"]),
                      "bante": {**k["bante"], "follow": dict(k["bante"]["follow"])},
+                     # 上りタイムはバンク（333m・400m・500m）で大きく違うので、平均はレース内の順位で出す
+                     "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
+                     "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
                      "blocked": k["blocked"], "nakawari": k["nakawari"], "recent": k["recent"]}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)
