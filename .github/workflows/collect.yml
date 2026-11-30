@@ -42,3 +42,8 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh workflow run health.yml --ref main || true
+      - name: 選手カルテの毎日の追加（前日の結果がそろったので、続けて映像分析を始める）
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh workflow run video-slow.yml --ref main || true
