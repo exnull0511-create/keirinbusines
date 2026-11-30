@@ -6,6 +6,10 @@
   無料枠でゆっくり回すとき: --workers 1 --interval 90（1日の上限に達したらその日は終了し、翌日に続きから）
   ワークフロー video-slow が毎日 17:23 JST（無料枠の1日の回数がリセットされた後）にこの形で回す。
 
+  選手カルテ用（S級、直近3節）: python -m collector.video run --data DIR --mode karte [--since 2026-10-01]
+    保存先は DIR/video_karte/。選手ごとに 戦法・仕掛けた位置・番手の仕事（追走・ブロック・番手捲り）・
+    ブロックされた時の耐久・直線の中割り を答えさせる（ai/karte.py が選手ごとに集計する）。
+
 保存先: DIR/video/YYYY-MM-DD.jsonl.gz（1行=1レース）。済んだレースは飛ばすので、何度でも続きから回せる。
 着順・S/B・決まり手は渡さない（盲検）。最終バック先頭・上位3着・S/B を確認問題として答えさせ、
 実際の結果と照合して読み取りの信頼度に使う。
@@ -120,6 +124,68 @@ def build_prompt(r: dict) -> str:
 最後に、次走で「着順以上に評価すべき選手」を better_than_result、「着順ほど評価できない選手」を worse_than_result に車番で。"""
 
 
+KARTE_VERSION = 1
+TACTIC = ["先行", "カマシ", "捲り", "巻き返し", "番手捲り", "追込", "マーク", "切り替え", "仕掛けず"]
+WHERE = ["打鐘前", "打鐘", "最終ホーム", "最終1〜2角", "最終バック", "最終3〜4角", "直線", "仕掛けず"]
+KARTE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "last_back_leader": nullable("integer"),
+        "top3": {"type": "array", "items": {"type": "integer"}},
+        "B": nullable("integer"),
+        "riders": {"type": "array", "items": {"type": "object", "properties": {
+            "car": {"type": "integer"},
+            "role": {"type": "string", "enum": ["先頭", "番手", "3番手以降", "単騎"]},
+            "tactic": {"type": "string", "enum": TACTIC},
+            "start_where": {"type": "string", "enum": WHERE},
+            "start_pos": nullable("integer"),
+            "follow": nullable("string", ["しっかり付いた", "少し離れた", "千切れた"]),
+            "block": nullable("string", ["した・止めた", "した・止められず", "しなかった"]),
+            "bante_makuri": nullable("string", ["した", "しなかった"]),
+            "blocked": {"type": "string", "enum": ["されなかった", "耐えた", "位置を下げた", "飛ばされた"]},
+            "nakawari": {"type": "string", "enum": ["しなかった", "割って伸びた", "割ろうとして詰まった"]},
+            "saved_legs": {"type": "boolean"},
+            "evidence": {"type": "string"}},
+            "required": ["car", "role", "tactic", "start_where", "start_pos", "follow", "block", "bante_makuri",
+                         "blocked", "nakawari", "saved_legs", "evidence"]}},
+        "confidence": {"type": "number"},
+    },
+    "required": ["last_back_leader", "top3", "B", "riders", "confidence"],
+}
+
+
+def build_karte_prompt(r: dict) -> str:
+    E = sorted(r["entries"], key=lambda e: e["car"])
+    ent = " / ".join(f"{e['car']}{e['name']}({e.get('style') or '-'})" for e in E)
+    lines = r["line"]["lines"]
+    return f"""あなたは競輪のレース映像を分析する専門家です。添付はダイジェスト映像（終盤約1周半〜ゴール）です。
+目的は選手ごとの「癖」の記録です。結果の良し悪しではなく、各選手が何をしたかを映像で見えたとおりに記録してください。
+ユニフォームの色：{COLORS}
+
+【事前情報】
+{r['venue']}{r['race_no']}R {r.get('race_type', '')}
+出走：{ent}
+並び（予想）：{'  '.join('-'.join(map(str, l)) for l in lines)}
+
+【確認問題】映像で見えたままを答える（記録の信頼度の確認に使う）
+- last_back_leader / B：最終バックで先頭の車番 ／ top3：ゴール順の上位3車
+
+【全選手について riders に】evidence には映像の何秒あたりのどんな場面かを必ず書く
+- role：このレースで実際にいた立場（先頭／番手／3番手以降／単騎）。予想の並びと違えば実際の方
+- tactic：取った戦法。先行（主導権を取って逃げた）／カマシ（後方から一気に叩いた）／捲り（中団・後方から外を捲った）／
+  巻き返し（一度下げてから再度仕掛けた）／番手捲り（番手から前の選手を見切って自分で出た）／追込（後方から直線で伸ばした）／
+  マーク（前の選手に付いて行った）／切り替え（付いていたラインを捨てて別の位置へ）／仕掛けず
+- start_where：最初に仕掛けた（踏み出した）場所。仕掛けなければ「仕掛けず」
+- start_pos：仕掛けた瞬間に前から何番目にいたか（仕掛けなければ null）
+- follow：番手選手だけ。前の選手への追走（しっかり付いた／少し離れた／千切れた）。番手以外は null
+- block：番手選手だけ。後ろから来た捲り・カマシに横の動き（ブロック・牽制）をしたか、その結果。番手以外は null
+- bante_makuri：番手選手だけ。番手捲りをしたか。番手以外は null
+- blocked：自分がブロック・牽制・競りを受けたか、受けたときどうなったか（されなかった／耐えた／位置を下げた／飛ばされた）
+- nakawari：直線（4角以降）で選手と選手の間を割ろうとしたか、その結果
+- saved_legs：4コーナー付近まで脚を使っていなかったか（温存していれば true）
+最後に confidence（読み取りの自信 0〜1）。"""
+
+
 class Gemini:
     def __init__(self, key: str, model: str, interval: float = 0.0):
         self.key, self.model = key, model
@@ -137,14 +203,14 @@ class Gemini:
         if t > time.time():
             time.sleep(t - time.time())
 
-    def ask(self, video: bytes, prompt: str) -> tuple[dict | None, dict, str]:
+    def ask(self, video: bytes, prompt: str, schema: dict | None = None) -> tuple[dict | None, dict, str]:
         for attempt in range(8):
             if self.daily_out:
                 return None, {}, "daily_quota"
             self._wait_turn()
             gen = {"temperature": 0.2, "mediaResolution": "MEDIA_RESOLUTION_HIGH", "responseMimeType": "application/json"}
             if self.use_schema:
-                gen["responseJsonSchema"] = SCHEMA
+                gen["responseJsonSchema"] = schema or SCHEMA
             body = {"contents": [{"parts": [
                 {"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(video).decode()}, "video_metadata": {"fps": 2}},
                 {"text": prompt}]}], "generationConfig": gen}
@@ -242,9 +308,32 @@ def candidates(data: Path, days: int) -> list[dict]:
     return out
 
 
-def done_ids(data: Path) -> set[str]:
+def karte_candidates(data: Path, since: str, meets: int = 3) -> list[dict]:
+    """S級の各選手の直近 meets 節（since 以降）に入っている S級のレース。新しい日付から順に。"""
+    races = []
+    for f in sorted((data / "races").glob("*/*.jsonl.gz")):
+        if f.name[:10] < since:
+            continue
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            r = json.loads(line)
+            if r.get("result") and len(r.get("entries", [])) >= 5 and r.get("line", {}).get("lines") \
+                    and any(str(e.get("class") or "").startswith("S") for e in r["entries"]):
+                races.append(r)
+    first = {}
+    by_rider = {}
+    for r in races:
+        mk = r["race_id"][:10]   # 場コード＋開催初日 = 節
+        first.setdefault(mk, r["date"])
+        for e in r["entries"]:
+            if str(e.get("class") or "").startswith("S"):
+                by_rider.setdefault(e["name"], set()).add(mk)
+    keep = {m for ms in by_rider.values() for m in sorted(ms, key=lambda m: first[m])[-meets:]}
+    return sorted([r for r in races if r["race_id"][:10] in keep], key=lambda r: r["date"], reverse=True)
+
+
+def done_ids(data: Path, folder: str = "video") -> set[str]:
     s = set()
-    for f in (data / "video").glob("*.jsonl.gz"):
+    for f in (data / folder).glob("*.jsonl.gz"):
         for line in gzip.open(f, "rt", encoding="utf-8"):
             j = json.loads(line)
             if j.get("result") is not None or j.get("skip"):
@@ -254,10 +343,13 @@ def done_ids(data: Path) -> set[str]:
 
 def run(a):
     data = Path(a.data)
-    (data / "video").mkdir(parents=True, exist_ok=True)
+    karte = a.mode == "karte"
+    folder = "video_karte" if karte else "video"
+    (data / folder).mkdir(parents=True, exist_ok=True)
     gem = Gemini(os.environ["GEMINI_API_KEY"], a.model, a.interval)
-    done = done_ids(data)
-    todo = [r for r in candidates(data, a.days) if r["race_id"] not in done
+    done = done_ids(data, folder)
+    cands = karte_candidates(data, a.since) if karte else candidates(data, a.days)
+    todo = [r for r in cands if r["race_id"] not in done
             and int(r["race_id"]) % a.shards == a.shard][: a.limit]
     tag = f".s{a.shard}" if a.shards > 1 else ""
     print(f"[分担 {a.shard + 1}/{a.shards}] 対象 {len(todo)} レース（済 {len(done)}）model={a.model} workers={a.workers}", flush=True)
@@ -268,7 +360,7 @@ def run(a):
 
     def save(rec: dict, d: str):
         with wlock:
-            with gzip.open(data / "video" / f"{d}{tag}.jsonl.gz", "at", encoding="utf-8") as f:
+            with gzip.open(data / folder / f"{d}{tag}.jsonl.gz", "at", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             since_push[0] += 1
             if a.push_every and since_push[0] >= a.push_every:
@@ -280,7 +372,7 @@ def run(a):
             return
         sess = requests.Session()
         sess.headers.update({"User-Agent": UA, "Referer": "https://keirin.kdreams.jp/"})
-        base = {"race_id": r["race_id"], "date": r["date"], "model": a.model, "prompt_version": PROMPT_VERSION,
+        base = {"race_id": r["race_id"], "date": r["date"], "model": a.model, "prompt_version": (f"karte{KARTE_VERSION}" if karte else PROMPT_VERSION),
                 "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         try:
             url = digest(sess, r)
@@ -292,7 +384,7 @@ def run(a):
             save({**base, "skip": "no_video", "video_url": url}, r["date"])
             stats["skip"] += 1
             return
-        pred, usage, err = gem.ask(vid, build_prompt(r))
+        pred, usage, err = gem.ask(vid, build_karte_prompt(r) if karte else build_prompt(r), KARTE_SCHEMA if karte else None)
         if err == "daily_quota":  # 記録しない（翌日に続きから回す）
             return
         t = truth(r)
@@ -326,6 +418,8 @@ def main(argv=None):
     q.add_argument("--shard", type=int, default=0)
     q.add_argument("--shards", type=int, default=1)
     q.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
+    q.add_argument("--mode", choices=["eval", "karte"], default="eval", help="karte: S級の選手カルテ用（保存先 video_karte/）")
+    q.add_argument("--since", default="2026-10-01", help="karte: この日以降のレースから直近3節を選ぶ")
     a = p.parse_args(argv)
     if a.cmd == "run":
         run(a)

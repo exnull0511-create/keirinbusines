@@ -5,6 +5,7 @@ on:
       days: { default: "8" }
       limit: { default: "100", description: "1系統あたりの上限レース数" }
       workers: { default: "8", description: "1系統あたりの同時実行数" }
+      mode: { default: "eval", description: "eval（従来）または karte（S級の選手カルテ用）" }
   push:
     branches: ["claude/video-kick"]
 
@@ -35,6 +36,6 @@ jobs:
           python -m collector.video run --data data --minutes 320 --shard ${{ matrix.shard }} --shards 3 \
             --days "${{ github.event.inputs.days || '3' }}" \
             --limit "${{ github.event.inputs.limit || '1' }}" \
-            --workers "${{ github.event.inputs.workers || '1' }}"
+            --workers "${{ github.event.inputs.workers || '1' }}" --mode "${{ github.event.inputs.mode || 'eval' }}"
       - if: always()
         run: bash tools/data_branch.sh push "video shard ${{ matrix.shard }}"
