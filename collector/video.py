@@ -3,8 +3,9 @@
 
   python -m collector.video run --data DIR [--days 30] [--limit 1000] [--workers 8] [--minutes 330]
 
+  比較用の分析し直し: --mode karte --compare 40（横の動きがあった分析済みレースを、今のやり方で video_karte_compare/ へ）
   毎日の追加分（video-slow）: --mode karte --workers 2 --interval 5（無料枠のキーで回すなら --workers 1 --interval 90。1日の上限に達したら翌日に続きから）
-  ワークフロー video-slow が毎日 17:23 JST（無料枠の1日の回数がリセットされた後）にこの形で回す。
+  ワークフロー video-slow が collect-daily の後にこの形で回す。カルテ用は実況の音声も送る（KARTE_VERSION 2 から）。
 
   選手カルテ用（S級、直近3節）: python -m collector.video run --data DIR --mode karte [--since 2026-10-01]
     保存先は DIR/video_karte/。選手ごとに 戦法・仕掛けた位置・番手の仕事（追走・ブロック・番手捲り）・
@@ -124,7 +125,7 @@ def build_prompt(r: dict) -> str:
 最後に、次走で「着順以上に評価すべき選手」を better_than_result、「着順ほど評価できない選手」を worse_than_result に車番で。"""
 
 
-KARTE_VERSION = 1
+KARTE_VERSION = 2   # 2: 音声（実況）も送り、牽制・ブロックの判断の参考にする
 TACTIC = ["先行", "カマシ", "捲り", "巻き返し", "番手捲り", "追込", "マーク", "切り替え", "仕掛けず"]
 WHERE = ["打鐘前", "打鐘", "最終ホーム", "最終1〜2角", "最終バック", "最終3〜4角", "直線", "仕掛けず"]
 KARTE_SCHEMA = {
@@ -149,8 +150,9 @@ KARTE_SCHEMA = {
             "required": ["car", "role", "tactic", "start_where", "start_pos", "follow", "block", "bante_makuri",
                          "blocked", "nakawari", "saved_legs", "evidence"]}},
         "confidence": {"type": "number"},
+        "narration": {"type": "string"},
     },
-    "required": ["last_back_leader", "top3", "B", "riders", "confidence"],
+    "required": ["last_back_leader", "top3", "B", "riders", "confidence", "narration"],
 }
 
 
@@ -183,6 +185,9 @@ def build_karte_prompt(r: dict) -> str:
 - blocked：自分がブロック・牽制・競りを受けたか、受けたときどうなったか（されなかった／耐えた／位置を下げた／飛ばされた）
 - nakawari：直線（4角以降）で選手と選手の間を割ろうとしたか、その結果
 - saved_legs：4コーナー付近まで脚を使っていなかったか（温存していれば true）
+【実況の音声】映像には実況の声が入っている。「牽制」「ブロック」「張った」「止めた」「飛ばした」「競り」「割った」などの言葉は、
+block・blocked・nakawari の判断の参考にする。ただし実況は言い間違いや言い漏れがあるので、最後は映像で確かめ、映像と合わなければ映像を優先する。
+narration には、実況が言った駆け引き（牽制・ブロック・競りなど）を何秒あたりで誰について言ったか、短くまとめる（なければ「なし」）。
 最後に confidence（読み取りの自信 0〜1）。"""
 
 
@@ -265,7 +270,7 @@ def digest(sess: requests.Session, r: dict) -> str | None:
     return u if isinstance(u, str) and u.startswith("http") else None
 
 
-def fetch_video(sess: requests.Session, url: str) -> bytes | None:
+def fetch_video(sess: requests.Session, url: str, audio: bool = False) -> bytes | None:
     with tempfile.TemporaryDirectory() as d:
         raw, out = Path(d) / "raw.mp4", Path(d) / "out.mp4"
         with sess.get(url, stream=True, timeout=120) as res:
@@ -274,7 +279,9 @@ def fetch_video(sess: requests.Session, url: str) -> bytes | None:
             with open(raw, "wb") as f:
                 for c in res.iter_content(1 << 16):
                     f.write(c)
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-vf", "scale=-2:720", "-an",
+        # 音声は実況を聞かせるときだけ残す（モノラル・低ビットレートで十分）
+        snd = ["-c:a", "aac", "-ac", "1", "-b:a", "32k"] if audio else ["-an"]
+        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-i", str(raw), "-vf", "scale=-2:720", *snd,
                         "-c:v", "libx264", "-crf", "26", "-preset", "veryfast", str(out)], check=True)
         return out.read_bytes()
 
@@ -345,10 +352,23 @@ def run(a):
     data = Path(a.data)
     karte = a.mode == "karte"
     folder = "video_karte" if karte else "video"
+    if a.compare:
+        # 比べるための分析し直し：分析済みのカルテのうち、番手のブロックや横の動きがあったレースを、
+        # 今のやり方（音声つき）でもう一度分析して video_karte_compare/ に保存する（本番の記録は変えない）
+        old = {}
+        for f in (data / folder).glob("*.jsonl.gz"):
+            for line in gzip.open(f, "rt", encoding="utf-8"):
+                j = json.loads(line)
+                rs = (j.get("result") or {}).get("riders") or []
+                if any(x.get("block") in ("した・止めた", "した・止められず") or x.get("blocked") not in (None, "されなかった") for x in rs):
+                    old[j["race_id"]] = j
+        folder = "video_karte_compare"
     (data / folder).mkdir(parents=True, exist_ok=True)
     gem = Gemini(os.environ["GEMINI_API_KEY"], a.model, a.interval)
     done = done_ids(data, folder)
     cands = karte_candidates(data, a.since) if karte else candidates(data, a.days)
+    if a.compare:
+        cands = [r for r in cands if r["race_id"] in old][: a.compare]
     todo = [r for r in cands if r["race_id"] not in done
             and int(r["race_id"]) % a.shards == a.shard][: a.limit]
     tag = f".s{a.shard}" if a.shards > 1 else ""
@@ -376,7 +396,7 @@ def run(a):
                 "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
         try:
             url = digest(sess, r)
-            vid = fetch_video(sess, url) if url else None
+            vid = fetch_video(sess, url, audio=karte) if url else None
         except Exception as e:  # noqa: BLE001
             print("  映像取得エラー", r["race_id"], repr(e)[:120], flush=True)
             return
@@ -420,6 +440,7 @@ def main(argv=None):
     q.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
     q.add_argument("--mode", choices=["eval", "karte"], default="eval", help="karte: S級の選手カルテ用（保存先 video_karte/）")
     q.add_argument("--since", default="2026-10-01", help="karte: この日以降のレースから直近3節を選ぶ")
+    q.add_argument("--compare", type=int, default=0, help="karte: 横の動きがあった分析済みレースを N 件、今のやり方で分析し直して video_karte_compare/ に保存（比較用）")
     a = p.parse_args(argv)
     if a.cmd == "run":
         run(a)
