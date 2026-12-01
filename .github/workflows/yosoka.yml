@@ -24,6 +24,7 @@ jobs:
       group: yosoka-${{ matrix.shard }}
       cancel-in-progress: false
     env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
       - uses: actions/checkout@v4
