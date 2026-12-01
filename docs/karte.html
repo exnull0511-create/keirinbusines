@@ -33,6 +33,15 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .rr:first-of-type{border-top:0}.rr .a{display:flex;justify-content:space-between;gap:6px}
 .rr .s{font-size:12px;color:var(--sub)}.no{display:inline-block;min-width:20px;text-align:center;font-weight:700;margin-right:4px;border:1px solid var(--line);border-radius:4px}
 .fin{opacity:.55}
+.hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
+.vc{display:flex;align-items:center;gap:12px;cursor:pointer;padding:14px}.vl{width:88px;text-align:center}.vn{font-size:20px;font-weight:800}
+.vr{flex:1}.rn{font-size:24px;font-weight:800;line-height:1.1}.vx{font-size:26px;color:var(--sub)}
+.gb{display:inline-block;font-size:12px;font-weight:800;color:#fff;border-radius:5px;padding:1px 7px;background:#888;margin:3px 0}
+.gF1{background:#c46a2f}.gF2{background:#3aa7b5}.gG3{background:#2f6fb5}.gG2{background:#7a3fb5}.gG1{background:#b5302f}.gGP{background:#b5902f}
+.nav{display:flex;align-items:center;gap:8px;margin:4px 0}.back{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px}
+.chips2{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
+.chip{flex:0 0 auto;font:inherit;font-weight:700;min-width:48px;padding:8px 10px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--ink)}
+.chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}.chip.done:not(.on){opacity:.45}
 </style>
 </head>
 <body>
@@ -131,24 +140,69 @@ function brief(x) {
 const nowHM = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
 const addMin = (hm, m) => { const [h, mi] = hm.split(":").map(Number), t = h * 60 + mi + m; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
 setInterval(() => T && drawToday(), 60000);
+// 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
+let SEL = {venue: null, race: null};
+const isS = r => r.entries.some(e => String(e.class || "").startsWith("S"));
+const isDone = r => r.finished || (T.date === dt && r.close_time && nowHM() > addMin(r.close_time, 5));
+const dayLabel = rid => { const n = parseInt(String(rid).slice(10, 12), 10); return n === 1 ? "初日" : n + "日目"; };
+function untilText(r) {
+  if (isDone(r)) return '<span class="s">終了</span>';
+  if (T.date !== dt || !r.close_time) return `締切${esc(r.close_time || "")}`;
+  const [h, m] = r.close_time.split(":").map(Number), [nh, nm] = nowHM().split(":").map(Number);
+  const d = h * 60 + m - (nh * 60 + nm);
+  if (d < 0) return '<span class="warn">締切済</span>';
+  return d <= 30 ? `<span class="warn">締切${d}分前</span>` : `<span class="ok">締切${esc(r.close_time)}</span>`;
+}
+function venues() {
+  const by = {};
+  for (const r of T.races.filter(isS)) (by[r.venue] = by[r.venue] || []).push(r);
+  return Object.entries(by).map(([v, rs]) => {
+    rs.sort((a, b) => a.race_no - b.race_no);
+    const next = rs.find(r => !isDone(r));
+    return {venue: v, races: rs, next, grade: rs[0].grade, day: dayLabel(rs[0].race_id)};
+  }).sort((a, b) => (!a.next) - (!b.next) || ((a.next || a.races[0]).close_time || "").localeCompare((b.next || b.races[0]).close_time || ""));
+}
+function go(v, rn, push = true) {
+  SEL = {venue: v, race: rn};
+  if (push) history.pushState({...SEL}, "");
+  drawToday(); window.scrollTo(0, 0);
+}
+window.onpopstate = e => { SEL = (e.state && e.state.venue) ? e.state : {venue: null, race: null}; drawToday(); };
+function raceView(r) {
+  const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
+  const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
+  const tac = r.tactics || {};
+  return lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
+    const e = ent[c] || {}, x = D[e.name];
+    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(e.pref || "")} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
+      <div class="s">${esc(brief(x))}</div></div><div class="hide">${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+  }).join("") + "</div>").join("");
+}
 function drawToday() {
   const el = document.getElementById("today");
   if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
-  const rs = T.races.filter(r => r.entries.some(e => String(e.class || "").startsWith("S")))
-    .sort((a, b) => (a.close_time || "").localeCompare(b.close_time || ""));
-  if (!rs.length) { el.innerHTML = `<p class="note">${T.date} はS級のレースがありません。</p>`; return; }
-  el.innerHTML = `<p class="note">${T.date} のS級 ${rs.length}レース（締切順）。ラインの並び順に表示。名前をタップで詳しいカルテ。</p>` + rs.map(r => {
-    const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
-    const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
-    const tac = r.tactics || {};
-    const body = lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map((c, i) => {
-      const e = ent[c] || {}, x = D[e.name];
-      return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(e.pref || "")} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
-        <div class="s">${esc(brief(x))}</div></div><div class="hide">${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
-    }).join("") + "</div>").join("");
-    const done = r.finished || (T.date === dt && r.close_time && nowHM() > addMin(r.close_time, 5));
-    return `<div class="card race ${done ? "fin" : ""}"><h2>${esc(r.venue)} ${r.race_no}R <span class="tag">${esc(r.race_type || "")} 締切${esc(r.close_time || "")}${done ? "（終了）" : ""}</span></h2>${body}</div>`;
-  }).join("");
+  const vs = venues();
+  if (!vs.length) { el.innerHTML = `<p class="note">${T.date} はS級のレースがありません。</p>`; return; }
+  const V = SEL.venue && vs.find(v => v.venue === SEL.venue);
+  if (!V) {
+    // 開催場の一覧（次のレースの締切が近い順。今日の分が終わった場は下へ）
+    el.innerHTML = `<h3 class="hd">開催中のレース（S級）</h3>` + vs.map(v => {
+      const r = v.next || v.races[v.races.length - 1];
+      return `<div class="card vc ${v.next ? "" : "fin"}" onclick="go('${esc(v.venue)}', ${r.race_no})">
+        <div class="vl"><div class="vn">${esc(v.venue)}</div><div><span class="gb g${esc(v.grade || "")}">${esc(v.grade || "")}</span></div><div class="s">${esc(v.day)}</div></div>
+        <div class="vr">${v.next ? `<div class="rn">${r.race_no}R</div><div class="s">発走 ${esc(r.start_time || "")}</div><div>${untilText(r)}</div>` : '<div class="s">本日の発売終了</div>'}</div>
+        <div class="vx">›</div></div>`;
+    }).join("");
+    return;
+  }
+  const r = V.races.find(x => x.race_no === SEL.race) || V.next || V.races[0];
+  const chips = V.races.map(x => `<button type="button" class="chip ${x.race_no === r.race_no ? "on" : ""} ${isDone(x) ? "done" : ""}" onclick="go('${esc(V.venue)}', ${x.race_no}, false)">${x.race_no}R</button>`).join("");
+  el.innerHTML = `<div class="nav"><button type="button" class="back" onclick="history.back()">‹ 開催場</button>
+      <span class="vn">${esc(V.venue)}</span> <span class="gb g${esc(V.grade || "")}">${esc(V.grade || "")}</span> <span class="s">${esc(V.day)}</span></div>
+    <div class="chips2">${chips}</div>
+    <div class="card race ${isDone(r) ? "fin" : ""}"><h2>${r.race_no}R <span class="tag">${esc(r.race_type || "")}　発走${esc(r.start_time || "")}　</span>${untilText(r)}</h2>
+    <p class="s" style="margin:2px 0 6px">ラインの並び順。名前をタップで詳しいカルテ。</p>${raceView(r)}</div>`;
+  const on = el.querySelector(".chip.on"); if (on) on.scrollIntoView({inline: "center", block: "nearest"});
 }
 async function loadToday() {
   try {
@@ -170,7 +224,7 @@ function tab(n) {
   document.getElementById("list").classList.toggle("hide", n !== 2);
   document.getElementById("bar2").classList.toggle("hide", n !== 2);
 }
-document.getElementById("t1").onclick = () => tab(1);
+document.getElementById("t1").onclick = () => { tab(1); if (SEL.venue) history.back(); };
 document.getElementById("t2").onclick = () => tab(2);
 loadToday();
 fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
