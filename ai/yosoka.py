@@ -4,7 +4,7 @@
   python -m ai.yosoka run --data DIR --since 2026-10-15 --until 2026-11-30 --limit 300 --workers 4 [--class S] [--shards 3 --shard 0]
   python -m ai.yosoka eval --data DIR      # 確定オッズと比べて、当たり方と回収率を出す（手元で）
 読むもの: DIR/races/（出走表と結果）、DIR/video_karte/ と video_karte_compare/（そのレースの日より前の分だけ）
-保存先: DIR/yosoka/YYYY-MM.jsonl.gz に1行1レース
+保存先: DIR/yosoka/YYYY-MM-s<系統>.jsonl.gz に1行1レース
   {"race_id", "date", "at", "model", "prompt_version", "result": {"scenario", "riders": [{"car", "p1", "p2", "p3"}], "tickets": [{"combo", "p"}], "confidence"},
    "usage", "error"}
   p1/p2/p3 = 1着・2着以内・3着以内の確率。tickets = 3連単で可能性が高い目と確率（上位10点ほど）。
@@ -161,7 +161,8 @@ def run(a):
         rec = {"race_id": r["race_id"], "date": r["date"], "at": datetime.now(JST).isoformat(timespec="seconds"), "model": a.model,
                "prompt_version": PROMPT_VERSION, "result": res if ok else None, "usage": usage, "error": None if ok else (err or "形式が合わない")}
         with lock:
-            with gzip.open(out_dir / f"{r['date'][:7]}.jsonl.gz", "at", encoding="utf-8") as f:
+            # 系統ごとに別のファイルにする（同時に data ブランチへ保存しても、ぶつからないように）
+            with gzip.open(out_dir / f"{r['date'][:7]}-s{a.shard}.jsonl.gz", "at", encoding="utf-8") as f:
                 f.write(json.dumps(rec, ensure_ascii=False) + "\n")
             stat["ok" if ok else "ng"] += 1
             stat["tok"] += usage.get("totalTokenCount", 0)
