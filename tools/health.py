@@ -300,7 +300,7 @@ def dashboard(data, now, W, ws, status):
                     if k.startswith("E"):   # Eは点数が多いので一覧には出さず数だけ数える
                         n_e += 1
                         continue
-                    today_picks.append({"rule": k[:1], "race": name_of(rid, x), "combo": p["combo"], "odds": p["odds"], "ev": p["ev"], "close": x.get("close_time")})
+                    today_picks.append({"rule": k[:1], "race": name_of(rid, x), "combo": p["combo"], "odds": p["odds"], "ev": p.get("ev"), "close": x.get("close_time")})
     today_picks.sort(key=lambda p: (p["close"] or "", p["rule"]))
 
     # データの量

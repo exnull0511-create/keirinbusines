@@ -35,6 +35,12 @@ LATE = {
     "D_Bから見放された目を除く": {"base": "B_10-300倍_期待値1.1", "max_r": 1.05},
     "E_直前に下がり始めた目": {"min_odds": 10, "max_odds": 300, "min_r": 0.70, "max_r": 0.95},
 }
+# オッズの形だけで選ぶ買い方（AIの確率を使わない）。2024-01〜2026-11 の確定オッズでの検証：
+# S級で、1着の車が4番人気以下なのに3連単が10〜30倍の目（ほぼ「1-2着が同じライン」）は、
+# 前半（〜2025/6）回収率108%、後半132%。市場が「番手が差す」と見すぎて、先頭の逃げ切りや3番手を安く見ている。
+PATTERN = {
+    "G_番手人気の先頭・3番手頭": {"min_odds": 10, "max_odds": 30, "min_rank": 4, "same_line": True, "class": "S"},
+}
 _PERM = {}
 
 
@@ -125,6 +131,30 @@ def late_picks(r, by, odds, ref):
             sel = np.where((o >= rule["min_odds"]) & (o < rule["max_odds"]) & (ratio >= rule["min_r"]) & (ratio <= rule["max_r"]))[0]
             out[name] = [{"combo": "-".join(map(str, k[i])), "odds": round(float(o[i]), 1), "r": round(float(ratio[i]), 3)}
                          for i in sorted(sel, key=lambda i: ratio[i])]
+    return out
+
+
+def pattern_picks(r, odds):
+    """オッズの形で選ぶ買い方 G。その時点のオッズで、1着の車の人気（1着になる確率の順位）を出して判定する。"""
+    out = {}
+    o = np.asarray(odds, float)
+    n = r["odds"]["3連単"]["n"]
+    k = perm_of(n)
+    if len(o) != len(k):
+        return out
+    q = np.where(o > 0, 1 / np.where(o > 0, o, 1), 0)
+    w1 = np.zeros(n + 1)
+    np.add.at(w1, k[:, 0], q)
+    rank = {c: i + 1 for i, c in enumerate(sorted(range(1, n + 1), key=lambda c: -w1[c]))}
+    lid = {c: i for i, l in enumerate((r.get("line") or {}).get("lines") or []) for c in l}
+    is_s = any(str(e.get("class", "")).startswith("S") for e in r["entries"])
+    for name, rule in PATTERN.items():
+        if rule.get("class") == "S" and not is_s:
+            out[name] = []
+            continue
+        sel = [i for i in range(len(k)) if rule["min_odds"] <= o[i] < rule["max_odds"] and rank[int(k[i, 0])] >= rule["min_rank"]
+               and (not rule.get("same_line") or (int(k[i, 0]) in lid and lid.get(int(k[i, 1])) == lid[int(k[i, 0])]))]
+        out[name] = [{"combo": "-".join(map(str, k[i])), "odds": round(float(o[i]), 1), "fav": rank[int(k[i, 0])]} for i in sorted(sel, key=lambda i: o[i])]
     return out
 
 

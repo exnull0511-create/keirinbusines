@@ -278,7 +278,8 @@ def score_today(data, d, races):
 
 
 def judge(line, r, fac, v, ref=None):
-    """その時点のオッズで推奨A/Bを判定。ref（締切3分前ごろのオッズ）があれば、直前の動きを使う買い方C/D/Eも判定。"""
+    """その時点のオッズで推奨A/Bを判定。ref（締切3分前ごろのオッズ）があれば、直前の動きを使う買い方C/D/Eも判定。
+    買い方G（S級で4番人気以下が頭・同ラインの2着・10〜30倍）はオッズの形だけで判定する。"""
     o = np.array([x or 0 for x in v], float)
     if len(o) != len(fac):
         return None
@@ -290,6 +291,11 @@ def judge(line, r, fac, v, ref=None):
     by = {k: line.picks(r, p, o, rule) for k, rule in line.PICKS.items()}
     if ref is not None and hasattr(line, "late_picks"):
         by.update(line.late_picks(r, by, o, ref))
+    if hasattr(line, "pattern_picks"):
+        try:
+            by.update(line.pattern_picks(r, o))   # 買い方G（オッズの形だけで選ぶ）
+        except Exception as e:
+            print("  ! 買い方Gの判定に失敗", r.get("race_id"), e, flush=True)
     return by
 
 
