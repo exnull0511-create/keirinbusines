@@ -1,0 +1,39 @@
+# 予想家AI（ai/yosoka.py）。レース前の情報だけで Gemini に展開を読ませて、各車の着順の確率を出させる。過去のレースで検証する用（手動）。
+name: yosoka
+on:
+  workflow_dispatch:
+    inputs:
+      since: { default: "2026-10-15", description: "この日から" }
+      until: { default: "2026-11-30", description: "この日まで" }
+      limit: { default: "30", description: "1系統あたりの上限レース数" }
+      workers: { default: "4", description: "1系統あたりの同時実行数" }
+      cls: { default: "S", description: "S / A / 空（全部）" }
+
+permissions:
+  contents: write
+
+jobs:
+  yosoka:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    concurrency:
+      group: yosoka-${{ matrix.shard }}
+      cancel-in-progress: false
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - run: bash tools/data_branch.sh checkout
+      - run: |
+          python -m ai.yosoka run --data data --minutes 280 --shard ${{ matrix.shard }} --shards 3 \
+            --since "${{ github.event.inputs.since }}" --until "${{ github.event.inputs.until }}" \
+            --limit "${{ github.event.inputs.limit }}" --workers "${{ github.event.inputs.workers }}" --class "${{ github.event.inputs.cls }}"
+      - if: always()
+        run: bash tools/data_branch.sh push "予想家AI shard ${{ matrix.shard }}"

@@ -208,17 +208,20 @@ class Gemini:
         if t > time.time():
             time.sleep(t - time.time())
 
-    def ask(self, video: bytes, prompt: str, schema: dict | None = None) -> tuple[dict | None, dict, str]:
+    def ask(self, video: bytes | None, prompt: str, schema: dict | None = None) -> tuple[dict | None, dict, str]:
         for attempt in range(8):
             if self.daily_out:
                 return None, {}, "daily_quota"
             self._wait_turn()
-            gen = {"temperature": 0.2, "mediaResolution": "MEDIA_RESOLUTION_HIGH", "responseMimeType": "application/json"}
+            gen = {"temperature": 0.2, "responseMimeType": "application/json"}
+            if video is not None:
+                gen["mediaResolution"] = "MEDIA_RESOLUTION_HIGH"
             if self.use_schema:
                 gen["responseJsonSchema"] = schema or SCHEMA
-            body = {"contents": [{"parts": [
-                {"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(video).decode()}, "video_metadata": {"fps": 2}},
-                {"text": prompt}]}], "generationConfig": gen}
+            # video=None なら文章だけで聞く（ai/yosoka.py の予想家AIが使う）
+            parts = ([{"inline_data": {"mime_type": "video/mp4", "data": base64.b64encode(video).decode()}, "video_metadata": {"fps": 2}}]
+                     if video is not None else []) + [{"text": prompt}]
+            body = {"contents": [{"parts": parts}], "generationConfig": gen}
             try:
                 r = requests.post(f"{GEMINI}/models/{self.model}:generateContent?key={self.key}", json=body, timeout=900)
             except requests.RequestException as e:
