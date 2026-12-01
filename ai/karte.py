@@ -10,7 +10,7 @@
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
       "nakawari": {"try", "ok"}, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
-      "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "note", "video"}]  新しい順
+      "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "line"（[車番, 名字, 府県] を前から順に）, "car", "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
 """
@@ -108,7 +108,11 @@ def main(argv=None):
                 k["recent"].append({"date": r["date"], "venue": r["venue"], "race_no": r["race_no"], "race_type": r.get("race_type"),
                                     "role": v.get("role"), "tactic": v.get("tactic"), "where": v.get("start_where"),
                                     "pos": v.get("start_pos"), "rank": rank.get(v["car"]),
-                                    "lap": lap.get(v["car"]), "lap_rk": lap_rk.get(v["car"]), "note": (v.get("evidence") or "")[:120],
+                                    "lap": lap.get(v["car"]), "lap_rk": lap_rk.get(v["car"]),
+                                    # 予想の並びでこの選手がいたライン（前から順に 車番・名字・府県）。地域ライン・即席などの見出しはページで付ける
+                                    "line": [[c, (ent.get(c, {}).get("name") or "").split(" ")[0], ent.get(c, {}).get("pref")]
+                                             for c in next((l for l in (r.get("line") or {}).get("lines") or [] if v["car"] in l), [v["car"]])],
+                                    "car": v["car"], "note": (v.get("evidence") or "")[:120],
                                     "video": x.get("video_url")})
     out = {}
     for name, k in K.items():

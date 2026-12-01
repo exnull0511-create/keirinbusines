@@ -33,6 +33,8 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .rr:first-of-type{border-top:0}.rr .a{display:flex;justify-content:space-between;gap:6px}
 .rr .s{font-size:12px;color:var(--sub)}.no{display:inline-block;min-width:20px;text-align:center;font-weight:700;margin-right:4px;border:1px solid var(--line);border-radius:4px}
 .fin{opacity:.55}
+.lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
+.lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
 .vc{display:flex;align-items:center;gap:12px;cursor:pointer;padding:14px}.vl{width:88px;text-align:center}.vn{font-size:20px;font-weight:800}
 .vr{flex:1}.rn{font-size:24px;font-weight:800;line-height:1.1}.vx{font-size:26px;color:var(--sub)}
@@ -91,9 +93,10 @@ function card(name, x) {
   const folN = Object.values(fol).reduce((s, v) => s + v, 0);
   const recs = (x.recent || []).map(r => `<div class="rec"><div class="h"><span>${esc(r.date.slice(5))} ${esc(r.venue)}${r.race_no}R <span class="small">${esc(r.race_type || "")}</span></span><span>${esc(r.rank)}着${r.lap ? `　上り${r.lap}${r.lap_rk ? `（${r.lap_rk}位）` : ""}` : ""}</span></div>
     <div>${esc(r.role)}／${esc(r.tactic)}${r.where && r.where !== "仕掛けず" ? `／${esc(r.where)}から` + (r.pos ? `（前から${r.pos}番手）` : "") : ""}</div>
+    ${r.line ? lineHtml(r.line, r.venue, r.car) : ""}
     <div class="n">${esc(r.note)} ${r.video ? `<a href="${esc(r.video)}" target="_blank" rel="noopener">映像</a>` : ""}</div></div>`).join("");
   return `<div class="card"><div class="top" onclick="this.parentNode.querySelector('.det').classList.toggle('hide')">
-    <span class="nm">${esc(name)}</span><span class="tag">${esc(x.class || "")} ${esc(x.pref || "")}・${x.n}走/${x.meets}節</span></div>
+    <span class="nm">${esc(name)}</span><span class="tag">${esc(x.class || "")} ${esc(normPref(x.pref))}・${x.n}走/${x.meets}節</span></div>
     <div class="sum">立場：${esc(role)}</div>
     <div class="det hide">
       <div class="grid">
@@ -140,6 +143,49 @@ function brief(x) {
 const nowHM = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
 const addMin = (hm, m) => { const [h, mi] = hm.split(":").map(Number), t = h * 60 + mi + m; return String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0"); };
 setInterval(() => T && drawToday(), 60000);
+
+// ── ラインの構成（地域ライン・同県・即席・地元）─────────────────────
+const REGION = {北日本: "北海道 青森 岩手 宮城 秋田 山形 福島", 関東: "茨城 栃木 群馬 埼玉 東京 新潟 長野 山梨",
+  南関東: "千葉 神奈川 静岡", 中部: "愛知 岐阜 三重 石川 富山", 近畿: "大阪 京都 兵庫 滋賀 奈良 和歌山 福井",
+  中国: "岡山 広島 山口 鳥取 島根", 四国: "香川 徳島 高知 愛媛", 九州: "福岡 佐賀 長崎 熊本 大分 宮崎 鹿児島 沖縄"};
+const P2R = {}; for (const [r, ps] of Object.entries(REGION)) for (const p of ps.split(" ")) P2R[p] = r;
+const PREFS = Object.keys(P2R).sort((a, b) => b.length - a.length);
+// 出走表の府県に名前の一部が混ざることがある（例「健太郎神奈川」）ので、末尾で府県名を当てる
+const normPref = p => PREFS.find(x => String(p || "").endsWith(x)) || p || "";
+const VENUE_PREF = {函館: "北海道", 青森: "青森", いわき平: "福島", 弥彦: "新潟", 前橋: "群馬", 取手: "茨城", 宇都宮: "栃木", 大宮: "埼玉",
+  西武園: "埼玉", 京王閣: "東京", 立川: "東京", 松戸: "千葉", 千葉: "千葉", 川崎: "神奈川", 平塚: "神奈川", 小田原: "神奈川", 伊東: "静岡",
+  伊東温泉: "静岡", 静岡: "静岡", 名古屋: "愛知", 岐阜: "岐阜", 大垣: "岐阜", 豊橋: "愛知", 富山: "富山", 松阪: "三重", 四日市: "三重",
+  福井: "福井", 奈良: "奈良", 向日町: "京都", 京都向日町: "京都", 和歌山: "和歌山", 岸和田: "大阪", 玉野: "岡山", 広島: "広島", 防府: "山口",
+  高松: "香川", 小松島: "徳島", 高知: "高知", 松山: "愛媛", 小倉: "福岡", 久留米: "福岡", 武雄: "佐賀", 佐世保: "長崎", 別府: "大分", 熊本: "熊本"};
+// m = [[車番, 名前, 府県], ...]（前から順）。戻り値 {kind（種類）, detail（中身の説明）, tags（地元など）}
+function lineInfo(m, venue) {
+  const ps = m.map(x => normPref(x[2])), rs = ps.map(p => P2R[p] || "?"), home = VENUE_PREF[venue];
+  const tags = [];
+  ps.forEach((p, i) => { if (home && p === home) tags.push(i === 0 ? "先頭が地元" : i === 1 ? "番手が地元" : `${i + 1}番手が地元`); });
+  if (m.length === 1) return {kind: "単騎", detail: "", tags: tags.length ? ["地元"] : []};
+  let kind;
+  if (ps.every(p => p === ps[0])) kind = `同県ライン（${ps[0]}）`;
+  else if (rs.every(r => r === rs[0])) kind = `${rs[0]}ライン`;
+  else kind = "混成ライン（地区またぎ）";
+  if (kind.startsWith("同県")) return {kind, detail: "", tags};
+  // 同じ府県が続く所はまとめる（例「先頭から同県2車（福島）、3番手は他地区（東京）」「番手から同県2車（岡山・他地区）」）
+  const pos = i => i === 0 ? "先頭" : i === 1 ? "番手" : `${i + 1}番手`;
+  const rel = i => ps[i] === ps[0] ? "同県" : rs[i] === rs[0] ? "同地区" : "他地区";
+  const parts = [];
+  for (let i = 0; i < m.length;) {
+    let j = i; while (j + 1 < m.length && ps[j + 1] === ps[i]) j++;
+    const n = j - i + 1;
+    if (i === 0) { if (n >= 2) parts.push(`先頭から同県${n}車（${ps[0]}）`); }
+    else parts.push(n >= 2 ? `${pos(i)}から同県${n}車（${ps[i]}・${rel(i)}）` : `${pos(i)}は${rel(i)}（${ps[i]}）`);
+    i = j + 1;
+  }
+  return {kind, detail: parts.join("、"), tags};
+}
+function lineHtml(m, venue, me) {
+  const li = lineInfo(m, venue);
+  const mem = m.map(x => `<span class="${x[0] === me ? "me" : ""}">${esc(normPref(x[2]))}</span>`).join("－");
+  return `<div class="lineinfo"><b>${esc(li.kind)}</b>${m.length > 1 ? `　${mem}` : ""}${li.detail ? `<div>${esc(li.detail)}</div>` : ""}${li.tags.length ? `<div class="lt2">${li.tags.map(esc).join("・")}</div>` : ""}</div>`;
+}
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};
 const isS = r => r.entries.some(e => String(e.class || "").startsWith("S"));
@@ -172,9 +218,9 @@ function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
-  return lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
+  return lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(e.pref || "")} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
+    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
       <div class="s">${esc(brief(x))}</div></div><div class="hide">${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("");
 }
