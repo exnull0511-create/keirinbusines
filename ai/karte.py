@@ -1,7 +1,7 @@
 """
 選手カルテの集計。映像分析（collector/video.py --mode karte）の結果を選手ごとにまとめる。
   python -m ai.karte --data DIR
-選手ごとに直近3節だけを使う。読むもの: DIR/video_karte/*.jsonl.gz（確認問題の上位3着が公式結果と一致したレースだけ使う）、DIR/races/
+選手ごとに直近3節だけを使う。読むもの: DIR/video_karte/*.jsonl.gz と video_karte_compare/（同じレースは音声つきの新しい記録を優先）（確認問題の上位3着が公式結果と一致したレースだけ使う）、DIR/races/
 保存先: DIR/karte/riders.json
   {"updated_at", "races", "riders": {選手名: {
       "class", "pref", "n"（分析レース数）, "meets"（節の数）,
@@ -30,14 +30,18 @@ def main(argv=None):
     ap.add_argument("--data", type=Path, required=True)
     a = ap.parse_args(argv)
     vids = {}
-    for f in glob.glob(str(a.data / "video_karte" / "*.jsonl.gz")):
+    # 同じレースに複数の記録があれば、新しいやり方（karte2 = 実況の音声つき）を優先する。
+    # video_karte_compare/ は音声つきで分析し直した分（比較用に作ったもの）
+    ver = lambda x: int(str(x.get("prompt_version", "karte1")).replace("karte", "") or 1)
+    for f in glob.glob(str(a.data / "video_karte" / "*.jsonl.gz")) + glob.glob(str(a.data / "video_karte_compare" / "*.jsonl.gz")):
         for l in gzip.open(f, "rt", encoding="utf-8"):
             try:
                 x = json.loads(l)
             except Exception:
                 continue
             if x.get("result") and (x.get("check") or {}).get("top3"):
-                vids[x["race_id"]] = x
+                if x["race_id"] not in vids or ver(x) >= ver(vids[x["race_id"]]):
+                    vids[x["race_id"]] = x
     races = {}
     for d in sorted({x["date"] for x in vids.values()}):
         p = a.data / "races" / d[:4] / f"{d}.jsonl.gz"
