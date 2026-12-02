@@ -1,1 +1,1 @@
-{"updated_at": "2026-12-02T13:26:14+09:00", "date": "2026-12-02", "started_at": "2026-12-02T08:35:15+09:00", "state": "handover", "targets": 70, "left": 50, "stat": {"ok": 255, "same": 121, "no_html": 0, "no_odds": 0, "errors": 0, "judged": 65, "picks": 94}}
+{"updated_at": "2026-12-02T13:30:36+09:00", "date": "2026-12-02", "started_at": "2026-12-02T13:30:35+09:00", "state": "handover", "targets": 50, "left": 50, "stat": {"ok": 0, "same": 0, "no_html": 0, "no_odds": 0, "errors": 0, "judged": 0, "picks": 0}}
