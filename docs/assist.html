@@ -262,9 +262,10 @@ function permIndex(n) {
   return m;
 }
 // その時点のオッズ（監視の最新 → 無ければ朝の出走表のオッズ）と、AIの補正（朝の採点の AI確率÷市場確率）で採点
-function scoreBets(r, combos) {
+function scoreBets(r, combos, over) {
   const mv = M && M.races && M.races[r.race_id];
-  const v = mv && mv.v ? mv.v : r.odds, src = mv && mv.v ? `${mv.now_at}時点（締切${mv.now_min}分前）` : "朝のオッズ（監視の記録前）";
+  const v = over ? over.v : mv && mv.v ? mv.v : r.odds;
+  const src = over ? over.src : mv && mv.v ? `${mv.now_at}時点（締切${mv.now_min}分前）` : "朝のオッズ（監視の記録前）";
   if (!v || !v.length) return null;
   const n = r.n || r.entries.length, ix = permIndex(n);
   const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0);
@@ -283,21 +284,32 @@ function scoreBets(r, combos) {
   });
   const sumInv = rows.reduce((a, x) => a + (x.odds > 0 ? 1 / x.odds : 0), 0);
   return {rows, src, synth: sumInv ? +(1 / sumInv).toFixed(2) : 0, hitp: rows.reduce((a, x) => a + x.p, 0),
-          ev: rows.length ? rows.reduce((a, x) => a + x.ev, 0) / rows.length : 0, min: mv ? mv.now_min : null};
+          ev: rows.length ? rows.reduce((a, x) => a + x.ev, 0) / rows.length : 0, min: over ? over.min : mv ? mv.now_min : null};
 }
 let LAST = null;
 function betPanel(r) {
-  if (isDone(r)) return "";
-  return `<details class="bp"><summary>買い目を採点・記録する</summary>
+  return `<details class="bp"><summary>${isDone(r) ? "買った買い目を記録する（レース後）" : "買い目を採点・記録する"}</summary>
     <textarea id="bt" rows="2" placeholder="例）1-2-3　1-23-235　1-2,3-2,3,5　BOX1235（空白で複数）"></textarea>
     <button type="button" onclick="doScore('${r.race_id}')">採点</button><div id="bs"></div></details>`;
 }
-function doScore(rid) {
+// 終わったレースは、監視が記録した締切前の最後のオッズで採点する（なければ朝のオッズ）
+async function lastOdds(r) {
+  try {
+    const x = await fetch(RAW + "odds_ts/" + T.date + "/" + r.race_id + ".jsonl.gz?t=" + Date.now());
+    if (!x.ok) return null;
+    const txt = await new Response(x.body.pipeThrough(new DecompressionStream("gzip"))).text();
+    const L = txt.split("\n").filter(Boolean).map(l => JSON.parse(l)).filter(l => l.min_to_close >= 0 && l.v);
+    const l = L[L.length - 1];
+    return l ? {v: l.v, min: l.min_to_close, src: `締切${Math.round(l.min_to_close * 10) / 10}分前の最後のオッズ（${l.at.slice(11, 16)}）`} : null;
+  } catch (e) { return null; }
+}
+async function doScore(rid) {
   const r = T.races.find(x => x.race_id === rid), txt = document.getElementById("bt").value;
-  const sc = scoreBets(r, parseBets(txt, r.n || r.entries.length));
+  const over = isDone(r) ? await lastOdds(r) : null;
+  const sc = scoreBets(r, parseBets(txt, r.n || r.entries.length), over);
   const el = document.getElementById("bs");
   if (!sc || !sc.rows.length) { el.innerHTML = '<p class="note">買い目を読み取れませんでした。例のように書いてください。</p>'; return; }
-  LAST = {r, sc, txt};
+  LAST = {r, sc, txt, late: isDone(r)};
   const rows = sc.rows.sort((a, b) => b.ev - a.ev).map(x => `<tr class="${x.judge.endsWith("割安") ? "good" : x.judge === "割高" ? "bad" : ""}"><td>${x.combo}</td><td>${x.odds}倍</td><td>${(x.q * 100).toFixed(1)}%</td><td>${(x.p * 100).toFixed(1)}%</td><td>${x.ev}</td><td>${x.judge}${x.move ? "・" + x.move : ""}</td></tr>`).join("");
   el.innerHTML = `<div class="s">${esc(sc.src)}。期待値＝AIの確率×オッズ。何も考えずに買うと平均0.75（控除率25%）。1.1以上=割安、0.85以上=やや割安、0.7未満=割高</div>
     <table class="bt"><tr><th>目</th><th>オッズ</th><th>市場</th><th>AI</th><th>期待値</th><th>判定</th></tr>${rows}</table>
@@ -308,11 +320,12 @@ function doScore(rid) {
 async function doRecord() {
   const m = document.getElementById("bm");
   if (!tok()) { m.textContent = "「自分の記録」タブで合言葉を入れてください"; return; }
-  const {r, sc, txt} = LAST, unit = +document.getElementById("bu").value || 100;
+  const {r, sc, txt, late} = LAST, unit = +document.getElementById("bu").value || 100;
   try {
     await rpc("keirin_add_bet", {p_bet: {race_id: r.race_id, race_date: T.date, venue: r.venue, race_no: r.race_no, close_time: r.close_time,
       min_to_close: sc.min, input: txt, tickets: sc.rows, unit, total: unit * sc.rows.length,
-      tag: document.getElementById("btag").value, reason: document.getElementById("br").value}});
+      tag: document.getElementById("btag").value, reason: document.getElementById("br").value, late}});
+    if (late) loadMine();   // 結果が出ていれば、すぐ当たり外れを付ける
     m.textContent = `記録しました（${sc.rows.length}点・${(unit * sc.rows.length).toLocaleString()}円）`;
   } catch (e) { m.textContent = "記録に失敗：" + e.message.slice(0, 80); }
 }
@@ -364,7 +377,7 @@ async function loadMine() {
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
   const tagRows = Object.entries(tags).sort((a, b) => b[1][1] - a[1][1]).map(([t, v]) => `<tr><td>${esc(t)}</td><td>${v[0]}</td><td>${v[3]}</td><td>${v[1] ? Math.round(v[2] / v[1] * 100) : 0}%</td></tr>`).join("");
-  const list = bets.map(b => `<div class="rec2"><div class="h"><span>${esc(b.race_date.slice(5))} ${esc(b.venue)}${b.race_no}R　${b.tickets.length}点 ${b.total.toLocaleString()}円</span>
+  const list = bets.map(b => `<div class="rec2"><div class="h"><span>${esc(b.race_date.slice(5))} ${esc(b.venue)}${b.race_no}R${b.late ? '<span class="s">（後から記録）</span>' : ""}　${b.tickets.length}点 ${b.total.toLocaleString()}円</span>
       <span>${b.hit === null ? '<span class="s">結果待ち</span>' : b.hit ? `<b class="warn">的中 ${b.payout.toLocaleString()}円</b>` : `<span class="s">外れ（${esc(b.result)}）</span>`}</span></div>
       <div class="s">${esc(b.input || "")}　${b.tag ? "［" + esc(b.tag) + "］" : ""}${esc(b.reason || "")}　記録時の期待値 ${(b.tickets.reduce((a, t) => a + t.ev, 0) / b.tickets.length).toFixed(2)}</div></div>`).join("");
   el.innerHTML = `<div class="card"><b>成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
