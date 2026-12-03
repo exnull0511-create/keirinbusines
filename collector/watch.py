@@ -254,6 +254,23 @@ def close_dt(d, hm):
     return datetime(d.year, d.month, d.day, h, m, tzinfo=JST)
 
 
+def write_moves(data, todo):
+    """予想アシスト用に、各レースのオッズの動き（最初に見た時点→今）を live/moves.json に書く"""
+    try:
+        from ai.assist import moves_for
+        races = {}
+        for rid, x in todo.items():
+            if x.get("base") and x.get("now") and x["base"] is not x["now"]:
+                m = moves_for(x["n"], x["base"], x["now"])
+                if m:
+                    races[rid] = m
+        (data / "live").mkdir(parents=True, exist_ok=True)
+        (data / "live" / "moves.json").write_text(json.dumps({"updated_at": now_jst().isoformat(timespec="seconds"), "races": races},
+                                                            ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    except Exception as e:
+        print("  ! オッズの動きの保存に失敗", e, flush=True)
+
+
 def push(msg):
     subprocess.run("cd data && (git checkout -- state 2>/dev/null; git clean -fdq state 2>/dev/null); cd .. && "
                    f"bash tools/data_branch.sh push '{msg}'", shell=True)
@@ -303,7 +320,7 @@ def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
     ap.add_argument("--max-minutes", type=float, default=LIMIT, help="ジョブ開始から何分で次の回に引き継ぐか")
-    ap.add_argument("--push-every", type=float, default=10, help="何分ごとに data ブランチへ保存するか")
+    ap.add_argument("--push-every", type=float, default=3, help="何分ごとに data ブランチへ保存するか（予想アシストのオッズの動きを早く見せるため3分）")
     ap.add_argument("--no-push", action="store_true")
     ap.add_argument("--prepare", action="store_true", help="レース一覧を先に取るだけ")
     ap.add_argument("--wait", action="store_true", help="前の回の終了を待つだけ")
@@ -393,6 +410,16 @@ def main(argv=None):
             except Exception as e:
                 print("  ! 出走表の先行保存に失敗", e, flush=True)
         threading.Thread(target=_score, daemon=True).start()
+        # 予想アシスト用：ライン内の連係と、同じレースの相手との対戦成績（過去のレースを読むので背景で）
+        if not (a.data / "assist" / f"{d.isoformat()}.json").exists():
+            def _pairs():
+                try:
+                    from ai.assist import build_pairs
+                    build_pairs(a.data, d, list(R.values()))
+                    print(now_jst().strftime("%H:%M"), "連係・対戦の実績を保存", flush=True)
+                except Exception as e:
+                    print("  ! 連係・対戦の実績の作成に失敗", e, flush=True)
+            threading.Thread(target=_pairs, daemon=True).start()
     folder = a.data / "odds_ts" / d.isoformat()
     folder.mkdir(parents=True, exist_ok=True)
     paper = a.data / "paper" / f"{d.isoformat()}.jsonl"
@@ -479,6 +506,11 @@ def main(argv=None):
                                                 "min_to_close": round(mins, 2), "votes": key[1], "n": t["n"], "v": t["v"]}, ensure_ascii=False) + "\n")
                         x["last"] = key
                         stat["ok"] += 1
+                        # 予想アシスト用：最初に見た時点と今のオッズ（live/moves.json に出す）
+                        snap = (at.strftime("%H:%M"), mins, t["v"])
+                        x.setdefault("base", snap)
+                        x["now"] = snap
+                        x["n"] = t["n"]
                         if mins >= 2.5:
                             x["ref"] = t["v"]   # 締切3分前ごろのオッズ（直前の動きの基準）
                         # 締切3分前〜締切: 推奨の判定（ペーパートレード）
@@ -518,6 +550,7 @@ def main(argv=None):
             subprocess.run("gh workflow run health.yml --ref main", shell=True)
             last_health = time.time()
         if not a.no_push and (time.time() - last_push) / 60 >= a.push_every:
+            write_moves(a.data, todo)
             push("odds watch")
             last_push = time.time()
         nxt = min([x["next"] for x in todo.values() if not x["done"]], default=now_jst())
