@@ -9,7 +9,7 @@
       "role": {立場: 回数},
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
-      "nakawari": {"try", "ok"}, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "cond": {"mark": ↑/→/↓/—, "why": [根拠]}（調子の目安）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
+      "nakawari": {"try", "ok"}, "tobi": {"try", "ok"}（飛びつき）, "tobi_def": {"n", "kept"}（番手で飛びつかれた時に守ったか）, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "cond": {"mark": ↑/→/↓/—, "why": [根拠]}（調子の目安）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
       "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "line"（[車番, 名字, 府県] を前から順に）, "car", "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
@@ -113,7 +113,8 @@ def main(argv=None):
                                          "role": collections.Counter(),
                                          "bante": {"n": 0, "follow": collections.Counter(), "block_try": 0, "block_ok": 0, "makuri": 0},
                                          "blocked": {"n": 0, "held": 0, "down": 0, "off": 0},
-                                         "nakawari": {"try": 0, "ok": 0}, "recent": [], "laps": []})
+                                         "nakawari": {"try": 0, "ok": 0}, "tobi": {"try": 0, "ok": 0}, "tobi_def": {"n": 0, "kept": 0},
+                                         "recent": [], "laps": []})
             k["n"] += 1
             if v["car"] in lap_rk:
                 k["laps"].append(lap_rk[v["car"]])
@@ -137,6 +138,12 @@ def main(argv=None):
             if bl and bl != "されなかった":
                 k["blocked"]["n"] += 1
                 k["blocked"][{"耐えた": "held", "位置を下げた": "down", "飛ばされた": "off"}[bl]] += 1
+            if v.get("tobi") in ("飛びついて番手を奪った", "飛びついたが奪えず"):
+                k["tobi"]["try"] += 1
+                k["tobi"]["ok"] += v["tobi"] == "飛びついて番手を奪った"
+            if v.get("tobi_def") in ("飛びつかれたが守った", "飛びつかれて奪われた"):
+                k["tobi_def"]["n"] += 1
+                k["tobi_def"]["kept"] += v["tobi_def"] == "飛びつかれたが守った"
             if v.get("nakawari") in ("割って伸びた", "割ろうとして詰まった"):
                 k["nakawari"]["try"] += 1
                 k["nakawari"]["ok"] += v["nakawari"] == "割って伸びた"
@@ -150,7 +157,7 @@ def main(argv=None):
                                              for c in next((l for l in (r.get("line") or {}).get("lines") or [] if v["car"] in l), [v["car"]])],
                                     "car": v["car"], "note": (v.get("evidence") or "")[:120],
                                     "follow": v.get("follow"), "blocked": v.get("blocked"),
-                                    "nobi": v.get("nobi"), "reserve": v.get("reserve"),
+                                    "nobi": v.get("nobi"), "reserve": v.get("reserve"), "tobi": v.get("tobi"), "tobi_def": v.get("tobi_def"),
                                     "video": x.get("video_url")})
     out = {}
     for name, k in K.items():
@@ -163,7 +170,7 @@ def main(argv=None):
                      # 上りタイムはバンク（333m・400m・500m）で大きく違うので、平均はレース内の順位で出す
                      "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
                      "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
-                     "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "recent": k["recent"]}
+                     "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "tobi": k["tobi"], "tobi_def": k["tobi_def"], "recent": k["recent"]}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)
     (a.data / "karte" / "riders.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
