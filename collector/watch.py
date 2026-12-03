@@ -254,6 +254,38 @@ def close_dt(d, hm):
     return datetime(d.year, d.month, d.day, h, m, tzinfo=JST)
 
 
+RES_FIRST, RES_EVERY, RES_TRIES = 8, 7, 4
+
+
+def res_pending(x):
+    return x["done"] and "res" not in x and x.get("res_try", 0) < RES_TRIES
+
+
+def res_due(x):
+    return x["close"] + timedelta(minutes=RES_FIRST + RES_EVERY * x.get("res_try", 0))
+
+
+def result_brief(r):
+    """予想アシスト用の結果の要約：着順（車番・決まり手・上り）と、2車単・3連単の払戻"""
+    order = sorted([y for y in r["result"] if str(y.get("rank", "")).isdigit()], key=lambda y: int(y["rank"]))
+    return {"order": [{"car": y["car"], "rank": int(y["rank"]), "kimarite": y.get("kimarite"), "lap": y.get("last_lap"), "sb": y.get("sb")}
+                      for y in order],
+            "refund": [{"bet": x["bet"], "combo": x["combo"], "payout": x.get("payout"), "pop": x.get("pop")}
+                       for x in r.get("refund", []) if x.get("bet") in ("2車単", "3連単")]}
+
+
+def write_results(data, d, todo):
+    """終わったレースの結果を live/YYYY-MM-DD-results.json に足していく（引き継いだ前の回の分も残す）"""
+    try:
+        p = data / "live" / f"{d.isoformat()}-results.json"
+        old = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+        old.update({rid: x["res"] for rid, x in todo.items() if x.get("res")})
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(json.dumps(old, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    except Exception as e:
+        print("  ! 結果の保存に失敗", e, flush=True)
+
+
 def write_moves(data, todo):
     """予想アシスト用に、各レースのオッズの動き（最初に見た時点→今）を live/moves.json に書く"""
     try:
@@ -431,7 +463,7 @@ def main(argv=None):
     ho = {"dispatched": False, "ready": None, "since": None, "checked": 0}
     handed = False
     while True:
-        if all(x["done"] for x in todo.values()):
+        if all(x["done"] and not res_pending(x) for x in todo.values()):
             break
         el = job_minutes()
         # 採点に入っていない締切前のレースがあれば、30分ごとに採点し直す（入っていないと推奨の判定ができない）
@@ -525,6 +557,8 @@ def main(argv=None):
                                 stat["picks"] += sum(len(v) for v in pk.values())
                     else:
                         stat["same"] += 1
+                if r and r.get("result") and "res" not in x:
+                    x["res"] = result_brief(r)
                 if mins < -AFTER + 0.01 or (r and r.get("result")):
                     x["done"] = True
                 elif mins <= 0:
@@ -537,6 +571,19 @@ def main(argv=None):
                 x["next"] = at + timedelta(seconds=STEP_SLOW)
                 if mins < -AFTER:
                     x["done"] = True
+        # 予想アシスト用：終わったレースの結果を、締切8分後から取りに行く（確定が遅いときは7分おきに最大4回）
+        for rid, x in todo.items():
+            if res_pending(x) and now_jst() >= res_due(x):
+                x["res_try"] = x.get("res_try", 0) + 1
+                try:
+                    html = cli.get(x["url"])
+                    r = parse_race(html, x["url"]) if html else None
+                    if r and r.get("result"):
+                        x["res"] = result_brief(r)
+                except SiteDown:
+                    break
+                except Exception as e:
+                    print("  ! 結果の取得に失敗", rid, e, flush=True)
         upcoming = sorted([x for x in todo.values() if not x["done"]], key=lambda x: x["close"])
         watching = [x for x in upcoming if x["close"] - timedelta(minutes=WINDOW) <= now_jst()]
         status(state="watching", targets=len(todo), left=len(upcoming), stat=stat, ai_ready=ai["ready"],
@@ -551,10 +598,13 @@ def main(argv=None):
             last_health = time.time()
         if not a.no_push and (time.time() - last_push) / 60 >= a.push_every:
             write_moves(a.data, todo)
+            write_results(a.data, d, todo)
             push("odds watch")
             last_push = time.time()
-        nxt = min([x["next"] for x in todo.values() if not x["done"]], default=now_jst())
+        nxt = min([x["next"] for x in todo.values() if not x["done"]] + [res_due(x) for x in todo.values() if res_pending(x)], default=now_jst())
         time.sleep(min(max((nxt - now_jst()).total_seconds(), 2), 60))
+    write_moves(a.data, todo)
+    write_results(a.data, d, todo)   # 最後の保存（ワークフローの最後の push で data ブランチへ）
     finished = all(x["done"] for x in todo.values()) and not handed
     status(state="done" if finished else "handover", targets=len(todo),
            left=sum(not x["done"] for x in todo.values()), stat=stat)

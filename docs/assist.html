@@ -33,6 +33,9 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .rr:first-of-type{border-top:0}.rr .a{display:flex;justify-content:space-between;gap:6px}
 .rr .s{font-size:12px;color:var(--sub)}.no{display:inline-block;min-width:20px;text-align:center;font-weight:700;margin-right:4px;border:1px solid var(--line);border-radius:4px}
 .fin{opacity:.55}
+.race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
+.rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
+.rk.r1{background:#d4a72c;color:#000}.rk.r2{background:#b9bdc4;color:#000}.rk.r3{background:#b87a4b;color:#fff}
 .mv{font-size:12px;padding:6px 8px;margin:4px 0 8px;border:1px solid var(--line);border-radius:8px}.mv span{display:inline-block;margin:2px 6px 2px 0}
 .upv{color:var(--warn);font-weight:800}.dnv{color:#3f6fb5;font-weight:700}.pr{font-size:12px;color:var(--sub);margin-top:2px}
 .h2h{font-size:12px;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--bg)}
@@ -137,10 +140,17 @@ const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 let D = {}, T = null, A = null, M = null;
 // 連係・対戦の実績（朝に1回）と、オッズの動き（監視が3分ごとに保存。1分ごとに読み直す）
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
+let RES = {};
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
+  // 終わったレースの結果（監視が締切8分後ごろから取得して3分ごとに保存）
+  fetch(RAW + "live/" + dt + "-results.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) { RES = j; drawToday(); } }).catch(() => {});
 }
 loadMoves(); setInterval(loadMoves, 60000);
+function rankBadge(r, c) {
+  const x = RES[r.race_id], y = x && x.order.find(o => o.car === c);
+  return y ? `<span class="rk r${y.rank <= 3 ? y.rank : "x"}">${y.rank}着</span>` : "";
+}
 function condBadge(x) {
   const m = x && x.cond && x.cond.mark;
   if (!m || m === "—") return "";
@@ -258,13 +268,22 @@ function h2hHtml(r, c, ent) {
   return `<div class="h2h"><b>このレースの相手との対戦（2024年〜、先着数）</b><br>` +
     h.map(x => `<span class="no">${x.vs}</span>${esc(((ent[x.vs] || {}).name || "").split(" ")[0])} ${x.n}戦${x.w}勝${x.l}敗`).join("　") + "</div>";
 }
+function resultHtml(r, ent) {
+  const x = RES[r.race_id];
+  if (!x) return isDone(r) ? `<div class="res s">結果：取得待ち（締切の8分後ごろから表示）</div>` : "";
+  const km = {逃: "逃げ", 捲: "捲り", 差: "差し", マ: "マーク"};
+  const top = x.order.slice(0, 3).map(y => `<div><b>${y.rank}着</b> <span class="no">${y.car}</span>${esc((ent[y.car] || {}).name || "")}　<span class="s">${y.kimarite ? esc(km[y.kimarite] || y.kimarite) : ""}${y.lap ? "　上り" + y.lap : ""}${y.sb ? "　" + esc(y.sb) : ""}</span></div>`).join("");
+  const rest = x.order.slice(3).map(y => `${y.rank}着${y.car}`).join(" ");
+  const pay = x.refund.map(p => `${esc(p.bet)} ${esc(p.combo)} <b>${Number(p.payout || 0).toLocaleString()}円</b>${p.pop ? `（${p.pop}番人気）` : ""}`).join("　");
+  return `<div class="res"><div class="s">結果</div>${top}<div class="s">${rest}</div><div>${pay}</div></div>`;
+}
 function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
-  return movesHtml(r, ent) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
+  return resultHtml(r, ent) + movesHtml(r, ent) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} ${condBadge(x)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
+    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
       <div class="s">${esc(brief(x))}</div></div><div class="hide">${h2hHtml(r, c, ent)}${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("");
 }
