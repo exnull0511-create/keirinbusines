@@ -456,6 +456,27 @@ function raceView(r) {
       <div class="s">${esc(brief(x))}</div></div><div class="hide">${h2hHtml(r, c, ent)}${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("");
 }
+// 画面は1分ごと（オッズの動き・結果の更新）に描き直すので、入力中の買い目・開いた欄・開いた選手のカルテを残す
+function saveUI(el, rid) {
+  if (!el.querySelectorAll || el.dataset.rid !== rid) { if (el.dataset) el.dataset.rid = rid; return null; }
+  const val = {};
+  for (const id of ["bt", "bu", "btag", "br"]) { const x = document.getElementById(id); if (x) val[id] = x.value; }
+  const bp = el.querySelector(".bp"), bs = document.getElementById("bs"), bm = document.getElementById("bm");
+  const open = [...el.querySelectorAll(".rr")].map((x, i) => x.nextElementSibling && !x.nextElementSibling.classList.contains("hide") ? i : -1).filter(i => i >= 0);
+  const act = document.activeElement && document.activeElement.id;
+  return {val, bpOpen: bp && bp.open, bs: bs ? bs.innerHTML : "", bm: bm ? bm.textContent : "", open, act, y: window.scrollY};
+}
+function restoreUI(el, k) {
+  if (!k || !el.querySelectorAll) return;
+  const bp = el.querySelector(".bp"); if (bp && k.bpOpen) bp.open = true;
+  const bs = document.getElementById("bs"); if (bs && k.bs) bs.innerHTML = k.bs;
+  for (const [id, v] of Object.entries(k.val)) { const x = document.getElementById(id); if (x) x.value = v; }
+  const bm = document.getElementById("bm"); if (bm && k.bm) bm.textContent = k.bm;
+  const rr = [...el.querySelectorAll(".rr")];
+  for (const i of k.open) if (rr[i] && rr[i].nextElementSibling) rr[i].nextElementSibling.classList.remove("hide");
+  if (k.act) { const x = document.getElementById(k.act); if (x) x.focus({preventScroll: true}); }
+  window.scrollTo(0, k.y);
+}
 function drawToday() {
   const el = document.getElementById("today");
   if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
@@ -475,12 +496,14 @@ function drawToday() {
   }
   const r = V.races.find(x => x.race_no === SEL.race) || V.next || V.races[0];
   const chips = V.races.map(x => `<button type="button" class="chip ${x.race_no === r.race_no ? "on" : ""} ${isDone(x) ? "done" : ""}" onclick="go('${esc(V.venue)}', ${x.race_no}, false)">${x.race_no}R</button>`).join("");
+  const keep = saveUI(el, r.race_id);
   el.innerHTML = `<div class="nav"><button type="button" class="back" onclick="history.back()">‹ 開催場</button>
       <span class="vn">${esc(V.venue)}</span> <span class="gb g${esc(V.grade || "")}">${esc(V.grade || "")}</span> <span class="s">${esc(V.day)}</span></div>
     <div class="chips2">${chips}</div>
     <div class="card race ${isDone(r) ? "fin" : ""}"><h2>${r.race_no}R <span class="tag">${esc(r.race_type || "")}　発走${esc(r.start_time || "")}　</span>${untilText(r)}</h2>
     <p class="s" style="margin:2px 0 6px">ラインの並び順。名前をタップで詳しいカルテ。</p>${raceView(r)}</div>`;
-  const on = el.querySelector(".chip.on"); if (on) on.scrollIntoView({inline: "center", block: "nearest"});
+  restoreUI(el, keep);
+  const on = el.querySelector(".chip.on"); if (on && !keep) on.scrollIntoView({inline: "center", block: "nearest"});
 }
 async function loadToday() {
   try {
