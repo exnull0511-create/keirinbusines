@@ -125,7 +125,7 @@ def build_prompt(r: dict) -> str:
 最後に、次走で「着順以上に評価すべき選手」を better_than_result、「着順ほど評価できない選手」を worse_than_result に車番で。"""
 
 
-KARTE_VERSION = 2   # 2: 音声（実況）も送り、牽制・ブロックの判断の参考にする
+KARTE_VERSION = 3   # 2: 音声（実況）も送り、牽制・ブロックの判断の参考にする／3: 最後の伸び（nobi）とゴール時の余力（reserve）を追加
 TACTIC = ["先行", "カマシ", "捲り", "巻き返し", "番手捲り", "追込", "マーク", "切り替え", "仕掛けず"]
 WHERE = ["打鐘前", "打鐘", "最終ホーム", "最終1〜2角", "最終バック", "最終3〜4角", "直線", "仕掛けず"]
 KARTE_SCHEMA = {
@@ -146,9 +146,11 @@ KARTE_SCHEMA = {
             "blocked": {"type": "string", "enum": ["されなかった", "耐えた", "位置を下げた", "飛ばされた"]},
             "nakawari": {"type": "string", "enum": ["しなかった", "割って伸びた", "割ろうとして詰まった"]},
             "saved_legs": {"type": "boolean"},
+            "nobi": {"type": "string", "enum": ["鋭く伸びた", "伸びた", "横ばい", "失速した"]},
+            "reserve": {"type": "string", "enum": ["余裕あり", "普通", "一杯"]},
             "evidence": {"type": "string"}},
             "required": ["car", "role", "tactic", "start_where", "start_pos", "follow", "block", "bante_makuri",
-                         "blocked", "nakawari", "saved_legs", "evidence"]}},
+                         "blocked", "nakawari", "saved_legs", "nobi", "reserve", "evidence"]}},
         "confidence": {"type": "number"},
         "narration": {"type": "string"},
     },
@@ -185,6 +187,8 @@ def build_karte_prompt(r: dict) -> str:
 - blocked：自分がブロック・牽制・競りを受けたか、受けたときどうなったか（されなかった／耐えた／位置を下げた／飛ばされた）
 - nakawari：直線（4角以降）で選手と選手の間を割ろうとしたか、その結果
 - saved_legs：4コーナー付近まで脚を使っていなかったか（温存していれば true）
+- nobi：最終3〜4角からゴールまでの伸び。周りの選手と比べて 鋭く伸びた／伸びた／横ばい（同じ脚色）／失速した。位置や着順ではなく脚色で判断する
+- reserve：ゴールした時の余力。余裕あり（まだ脚がある、流している、前が詰まって脚を余した）／普通／一杯（脚が上がった、ふらついた）
 【実況の音声】映像には実況の声が入っている。「牽制」「ブロック」「張った」「止めた」「飛ばした」「競り」「割った」などの言葉は、
 block・blocked・nakawari の判断の参考にする。ただし実況は言い間違いや言い漏れがあるので、最後は映像で確かめ、映像と合わなければ映像を優先する。
 narration には、実況が言った駆け引き（牽制・ブロック・競りなど）を何秒あたりで誰について言ったか、短くまとめる（なければ「なし」）。

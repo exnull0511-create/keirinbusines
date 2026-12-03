@@ -207,16 +207,35 @@ def evaluate(a):
             p = np.array([p1[a - 1] * p2[b - 1] / (1 - p2[a - 1]) * p3[c - 1] / max(1 - p3[a - 1] - p3[b - 1], 1e-3) for a, b, c in perms])
             p /= p.sum()
             tk = {x["combo"]: x["p"] for x in res.get("tickets", [])}
+            # 予想家が挙げた10点の確率をそのまま使い、残りの確率を他の目に上の式の比率で配る版
+            ix = {"-".join(map(str, pm)): i for i, pm in enumerate(perms)}
+            pt = p.copy()
+            named = [ix[c] for c in tk if c in ix]
+            if named:
+                rest = max(1 - sum(min(max(tk[c], 0), 1) for c in tk if c in ix), 0.05)
+                mask = np.ones(len(p), bool); mask[named] = False
+                pt[mask] = p[mask] / p[mask].sum() * rest
+                for c in tk:
+                    if c in ix:
+                        pt[ix[c]] = max(tk[c], 1e-4)
+                pt /= pt.sum()
             rk = {y["car"]: str(y["rank"]) for y in r["result"]}
             win = "-".join(str(next((c for c, x in rk.items() if x == s), 0)) for s in "123")
             wi = next((i for i, pm in enumerate(perms) if "-".join(map(str, pm)) == win), None)
             if wi is None:
                 continue
-            rows.append(dict(date=r["date"], q=q, p=p, o=o, wi=wi, perms=perms, tk=tk, win=win,
+            rows.append(dict(date=r["date"], q=q, p=p, pt=pt, o=o, wi=wi, perms=perms, tk=tk, win=win,
                              cls="S" if any(str(e.get("class", "")).startswith("S") for e in r["entries"]) else "A"))
     print("比べたレース", len(rows))
     if not rows:
         return
+    # 前半（〜11/15）で混ぜ方を選び、後半（11/16〜）で確かめる
+    for part, sel in (("前半 〜11/15", [x for x in rows if x["date"] < "2026-11-16"]), ("後半 11/16〜", [x for x in rows if x["date"] >= "2026-11-16"])):
+        if not sel:
+            continue
+        L = lambda key, w=1.0: np.mean([np.log(max((x["q"] ** (1 - w) * x[key] ** w / (x["q"] ** (1 - w) * x[key] ** w).sum())[x["wi"]], 1e-6)) for x in sel])
+        print(f"[{part}] {len(sel)}レース 市場 {L('p', 0):.3f} 予想家(着順確率) {L('p'):.3f} 予想家(10点の確率) {L('pt'):.3f} "
+              + " ".join(f"混ぜる{w} {L('pt', w):.3f}" for w in (0.05, 0.1, 0.2)))
     ll = lambda key: np.mean([np.log(max(x[key][x["wi"]], 1e-6)) for x in rows])
     print(f"当たりの目への確率の付け方（対数、大きいほど良い） 市場 {ll('q'):.3f}  予想家 {ll('p'):.3f}")
     for w in (0.1, 0.2, 0.3, 0.5):

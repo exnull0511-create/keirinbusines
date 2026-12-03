@@ -9,7 +9,7 @@
       "role": {立場: 回数},
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
-      "nakawari": {"try", "ok"}, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
+      "nakawari": {"try", "ok"}, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "cond": {"mark": ↑/→/↓/—, "why": [根拠]}（調子の目安）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
       "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "line"（[車番, 名字, 府県] を前から順に）, "car", "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
@@ -23,6 +23,42 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 JST = timezone(timedelta(hours=9))
+
+
+def condition(recent):
+    """調子の印。直近3走（recent は新しい順）を、それより前と比べる。
+    ↑/→/↓ と根拠。直近が2走未満なら印なし（"—"）。偶然の幅が大きいので目安。"""
+    now, before = recent[:3], recent[3:]
+    if len(now) < 2:
+        return {"mark": "—", "why": ["記録が少ない"]}
+    s, why = 0, []
+    a = [x["lap_rk"] for x in now if x.get("lap_rk")]
+    b = [x["lap_rk"] for x in before if x.get("lap_rk")]
+    if len(a) >= 2 and len(b) >= 2:
+        ma, mb = sum(a) / len(a), sum(b) / len(b)
+        if mb - ma >= 1.0:
+            s += 1; why.append(f"上り順位 {mb:.1f}位→{ma:.1f}位")
+        elif ma - mb >= 1.0:
+            s -= 1; why.append(f"上り順位 {mb:.1f}位→{ma:.1f}位")
+    nb = [x.get("nobi") for x in now if x.get("nobi")]
+    if sum(v in ("鋭く伸びた", "伸びた") for v in nb) >= 2:
+        s += 1; why.append(f"直線で伸びた {sum(v in ('鋭く伸びた', '伸びた') for v in nb)}/{len(nb)}走")
+    elif sum(v == "失速した" for v in nb) >= 2:
+        s -= 1; why.append(f"直線で失速 {sum(v == '失速した' for v in nb)}/{len(nb)}走")
+    rs = [x.get("reserve") for x in now if x.get("reserve")]
+    if sum(v == "余裕あり" for v in rs) >= 2:
+        s += 1; why.append(f"ゴールで余力あり {sum(v == '余裕あり' for v in rs)}/{len(rs)}走")
+    elif sum(v == "一杯" for v in rs) >= 2:
+        s -= 1; why.append(f"ゴールで一杯 {sum(v == '一杯' for v in rs)}/{len(rs)}走")
+    if any(x.get("follow") == "千切れた" for x in now):
+        s -= 1; why.append("番手で千切れた")
+    if sum(x.get("blocked") in ("位置を下げた", "飛ばされた") for x in now) >= 2:
+        s -= 1; why.append("横に来られて下げた・飛ばされた")
+    tops = sum(str(x.get("rank")) in ("1", "2", "3") for x in now)
+    if tops == len(now) and len(now) >= 3:
+        s += 1; why.append(f"直近{len(now)}走すべて3着内")
+    mark = "↑" if s >= 1 else "↓" if s <= -1 else "→"
+    return {"mark": mark, "why": why or ["大きな変化なし"]}
 
 
 def main(argv=None):
@@ -113,9 +149,12 @@ def main(argv=None):
                                     "line": [[c, (ent.get(c, {}).get("name") or "").split(" ")[0], ent.get(c, {}).get("pref")]
                                              for c in next((l for l in (r.get("line") or {}).get("lines") or [] if v["car"] in l), [v["car"]])],
                                     "car": v["car"], "note": (v.get("evidence") or "")[:120],
+                                    "follow": v.get("follow"), "blocked": v.get("blocked"),
+                                    "nobi": v.get("nobi"), "reserve": v.get("reserve"),
                                     "video": x.get("video_url")})
     out = {}
     for name, k in K.items():
+        k["cond"] = condition(k["recent"])
         out[name] = {**{x: k[x] for x in ("class", "pref", "n")}, "meets": len(k["meets"]),
                      "tactic": dict(k["tactic"].most_common()), "where": dict(k["where"]),
                      "start_pos_avg": round(sum(k["pos"]) / len(k["pos"]), 1) if k["pos"] else None,
@@ -124,7 +163,7 @@ def main(argv=None):
                      # 上りタイムはバンク（333m・400m・500m）で大きく違うので、平均はレース内の順位で出す
                      "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
                      "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
-                     "blocked": k["blocked"], "nakawari": k["nakawari"], "recent": k["recent"]}
+                     "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "recent": k["recent"]}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)
     (a.data / "karte" / "riders.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
