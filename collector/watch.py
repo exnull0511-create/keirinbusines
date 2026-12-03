@@ -295,6 +295,9 @@ def write_moves(data, todo):
             if x.get("base") and x.get("now") and x["base"] is not x["now"]:
                 m = moves_for(x["n"], x["base"], x["now"])
                 if m:
+                    # 買い目の採点用に、今のオッズ全部も載せる（3連単、車番の順列順）
+                    m["n"] = x["n"]
+                    m["v"] = [round(float(o), 1) if o else 0 for o in x["now"][2]]
                     races[rid] = m
         (data / "live").mkdir(parents=True, exist_ok=True)
         (data / "live" / "moves.json").write_text(json.dumps({"updated_at": now_jst().isoformat(timespec="seconds"), "races": races},

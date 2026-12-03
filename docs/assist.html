@@ -33,6 +33,12 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .rr:first-of-type{border-top:0}.rr .a{display:flex;justify-content:space-between;gap:6px}
 .rr .s{font-size:12px;color:var(--sub)}.no{display:inline-block;min-width:20px;text-align:center;font-weight:700;margin-right:4px;border:1px solid var(--line);border-radius:4px}
 .fin{opacity:.55}
+.bp{margin:6px 0 8px;padding:6px 8px;border:1px dashed var(--acc);border-radius:8px}.bp summary{font-weight:700;color:var(--acc)}
+.bp textarea,.rec textarea{width:100%;font:inherit;margin:6px 0;padding:6px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.bp button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:var(--acc);color:var(--bg);font-weight:700}
+table.bt{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}table.bt td,table.bt th{border-bottom:1px solid var(--line);padding:3px;text-align:right}
+table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color:var(--warn);font-weight:700}tr.bad td{color:var(--sub)}
+.rec2{border-bottom:1px dashed var(--line);padding:6px 0;font-size:13px}.rec2 .h{display:flex;justify-content:space-between}
 .race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
 .rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
 .rk.r1{background:#d4a72c;color:#000}.rk.r2{background:#b9bdc4;color:#000}.rk.r3{background:#b87a4b;color:#fff}
@@ -58,7 +64,7 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 <header>
   <h1>予想アシスト <a href="index.html" style="font-size:12px;font-weight:400">監視・記録 →</a></h1>
   <div class="meta" id="meta">読み込み中…</div>
-  <div class="tabs"><button id="t1" class="on" type="button">今日のレース</button><button id="t2" type="button">選手で探す</button></div>
+  <div class="tabs"><button id="t1" class="on" type="button">今日のレース</button><button id="t2" type="button">選手で探す</button><button id="t3" type="button">自分の記録</button></div>
   <div class="bar hide" id="bar2">
     <input id="q" placeholder="選手名で検索（例：古性）" autocomplete="off">
     <select id="sort">
@@ -76,6 +82,7 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 <main>
   <div id="today"></div>
   <div id="list" class="hide"></div>
+  <div id="mine" class="hide"></div>
   <p class="note">映像（最終1周半のダイジェスト）をAIに見せて記録したもの。上位3着の答え合わせが公式結果と合ったレースだけ使っています。1人あたり数レースしかないので、回数が少ない項目は「傾向のヒント」として見てください。カッコ内は回数。</p>
 </main>
 <script>
@@ -220,6 +227,151 @@ function lineHtml(m, venue, me) {
   const mem = m.map(x => `<span class="${x[0] === me ? "me" : ""}">${esc(normPref(x[2]))}</span>`).join("－");
   return `<div class="lineinfo"><b>${esc(li.kind)}</b>${m.length > 1 ? `　${mem}` : ""}${li.detail ? `<div>${esc(li.detail)}</div>` : ""}${li.tags.length ? `<div class="lt2">${li.tags.map(esc).join("・")}</div>` : ""}</div>`;
 }
+
+// ── 買い目の採点と記録（Supabase に保存。合言葉で自分だけが読み書きできる）──────────
+const SB = "https://gxiqgqipvgfofcevtcuf.supabase.co", SBKEY = "sb_publishable_BKGeAvaVYfmEct9TcELyrg_2p6_g3aD";
+const tok = () => { try { return localStorage.getItem("kbtoken") || ""; } catch (e) { return ""; } };
+async function rpc(fn, body) {
+  const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, {method: "POST", headers: {apikey: SBKEY, "Content-Type": "application/json"},
+    body: JSON.stringify({p_token: tok(), ...body})});
+  if (!r.ok) throw new Error(await r.text());
+  const t = await r.text(); return t ? JSON.parse(t) : null;
+}
+// 買い目の書き方：「1-2-3」「1-23-235」「1-2,3-2,3,5」「BOX1235」。空白・改行・/ で複数
+function parseBets(txt, n) {
+  const out = new Set();
+  const grp = g => (g.includes(",") ? g.split(",") : g.split("")).map(Number).filter(x => x >= 1 && x <= n);
+  for (const raw of txt.replace(/[　\s\/]+/g, " ").trim().split(" ")) {
+    if (!raw) continue;
+    const t = raw.replace(/[ー－=＝]/g, "-").toUpperCase();
+    if (t.startsWith("BOX")) {
+      const c = grp(t.slice(3));
+      for (const a of c) for (const b of c) for (const d of c) if (a !== b && b !== d && a !== d) out.add(`${a}-${b}-${d}`);
+      continue;
+    }
+    const p = t.split("-");
+    if (p.length !== 3) continue;
+    const [A, B, C] = p.map(grp);
+    for (const a of A) for (const b of B) for (const d of C) if (a !== b && b !== d && a !== d) out.add(`${a}-${b}-${d}`);
+  }
+  return [...out];
+}
+function permIndex(n) {
+  const m = {}; let i = 0;
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) if (a !== b && b !== c && a !== c) m[`${a}-${b}-${c}`] = i++;
+  return m;
+}
+// その時点のオッズ（監視の最新 → 無ければ朝の出走表のオッズ）と、AIの補正（朝の採点の AI確率÷市場確率）で採点
+function scoreBets(r, combos) {
+  const mv = M && M.races && M.races[r.race_id];
+  const v = mv && mv.v ? mv.v : r.odds, src = mv && mv.v ? `${mv.now_at}時点（締切${mv.now_min}分前）` : "朝のオッズ（監視の記録前）";
+  if (!v || !v.length) return null;
+  const n = r.n || r.entries.length, ix = permIndex(n);
+  const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0);
+  const q = inv.map(x => x / S);
+  let p = q;
+  if (r.ai && r.ai.p && r.ai.q && r.ai.p.length === q.length) {
+    const f = r.ai.p.map((x, i) => r.ai.q[i] > 0 ? x / r.ai.q[i] : 1);
+    const pp = q.map((x, i) => x * f[i]), T2 = pp.reduce((a, b) => a + b, 0);
+    p = pp.map(x => x / T2);
+  }
+  const up = new Set(((mv && mv.up) || []).map(x => x.combo)), dn = new Set(((mv && mv.down) || []).map(x => x.combo));
+  const rows = combos.filter(c => c in ix).map(c => {
+    const i = ix[c], o = v[i], ev = p[i] * o;
+    return {combo: c, odds: o, q: +q[i].toFixed(4), p: +p[i].toFixed(4), ev: +ev.toFixed(2),
+            judge: ev >= 1.1 ? "割安" : ev >= 0.85 ? "やや割安" : ev >= 0.7 ? "普通" : "割高", move: up.has(c) ? "買われている" : dn.has(c) ? "見放され" : ""};
+  });
+  const sumInv = rows.reduce((a, x) => a + (x.odds > 0 ? 1 / x.odds : 0), 0);
+  return {rows, src, synth: sumInv ? +(1 / sumInv).toFixed(2) : 0, hitp: rows.reduce((a, x) => a + x.p, 0),
+          ev: rows.length ? rows.reduce((a, x) => a + x.ev, 0) / rows.length : 0, min: mv ? mv.now_min : null};
+}
+let LAST = null;
+function betPanel(r) {
+  if (isDone(r)) return "";
+  return `<details class="bp"><summary>買い目を採点・記録する</summary>
+    <textarea id="bt" rows="2" placeholder="例）1-2-3　1-23-235　1-2,3-2,3,5　BOX1235（空白で複数）"></textarea>
+    <button type="button" onclick="doScore('${r.race_id}')">採点</button><div id="bs"></div></details>`;
+}
+function doScore(rid) {
+  const r = T.races.find(x => x.race_id === rid), txt = document.getElementById("bt").value;
+  const sc = scoreBets(r, parseBets(txt, r.n || r.entries.length));
+  const el = document.getElementById("bs");
+  if (!sc || !sc.rows.length) { el.innerHTML = '<p class="note">買い目を読み取れませんでした。例のように書いてください。</p>'; return; }
+  LAST = {r, sc, txt};
+  const rows = sc.rows.sort((a, b) => b.ev - a.ev).map(x => `<tr class="${x.judge.endsWith("割安") ? "good" : x.judge === "割高" ? "bad" : ""}"><td>${x.combo}</td><td>${x.odds}倍</td><td>${(x.q * 100).toFixed(1)}%</td><td>${(x.p * 100).toFixed(1)}%</td><td>${x.ev}</td><td>${x.judge}${x.move ? "・" + x.move : ""}</td></tr>`).join("");
+  el.innerHTML = `<div class="s">${esc(sc.src)}。期待値＝AIの確率×オッズ。何も考えずに買うと平均0.75（控除率25%）。1.1以上=割安、0.85以上=やや割安、0.7未満=割高</div>
+    <table class="bt"><tr><th>目</th><th>オッズ</th><th>市場</th><th>AI</th><th>期待値</th><th>判定</th></tr>${rows}</table>
+    <div>${sc.rows.length}点　合成オッズ ${sc.synth}倍　当たる見込み ${(sc.hitp * 100).toFixed(1)}%　全体の期待値 ${sc.ev.toFixed(2)}</div>
+    <div class="rec"><input id="bu" type="number" value="100" step="100" style="width:90px">円/点　<input id="btag" placeholder="読みの種類（例：番手差せない）" style="width:60%">
+    <textarea id="br" rows="2" placeholder="理由（一言）"></textarea><button type="button" onclick="doRecord()">この買い目を記録</button><span id="bm" class="s"></span></div>`;
+}
+async function doRecord() {
+  const m = document.getElementById("bm");
+  if (!tok()) { m.textContent = "「自分の記録」タブで合言葉を入れてください"; return; }
+  const {r, sc, txt} = LAST, unit = +document.getElementById("bu").value || 100;
+  try {
+    await rpc("keirin_add_bet", {p_bet: {race_id: r.race_id, race_date: T.date, venue: r.venue, race_no: r.race_no, close_time: r.close_time,
+      min_to_close: sc.min, input: txt, tickets: sc.rows, unit, total: unit * sc.rows.length,
+      tag: document.getElementById("btag").value, reason: document.getElementById("br").value}});
+    m.textContent = `記録しました（${sc.rows.length}点・${(unit * sc.rows.length).toLocaleString()}円）`;
+  } catch (e) { m.textContent = "記録に失敗：" + e.message.slice(0, 80); }
+}
+// 自分の記録：一覧・当たり外れの自動判定・回収率
+async function settle(bets) {
+  const need = bets.filter(b => b.hit === null);
+  const byDate = {};
+  for (const b of need) (byDate[b.race_date] = byDate[b.race_date] || []).push(b);
+  for (const [d, bs] of Object.entries(byDate)) {
+    let res = {};
+    if (d === dt) res = RES;
+    else {
+      try {
+        const x = await fetch(RAW + "races/" + d.slice(0, 4) + "/" + d + ".jsonl.gz");
+        if (!x.ok) continue;
+        const txt = await new Response(x.body.pipeThrough(new DecompressionStream("gzip"))).text();
+        for (const l of txt.split("\n")) {
+          if (!l) continue;
+          const rr = JSON.parse(l);
+          if (bs.some(b => b.race_id === rr.race_id) && rr.result && rr.result.length)
+            res[rr.race_id] = {order: rr.result.filter(y => /^\d+$/.test(String(y.rank))).map(y => ({car: y.car, rank: +y.rank})).sort((a, b) => a.rank - b.rank),
+                               refund: (rr.refund || []).filter(p => p.bet === "3連単")};
+        }
+      } catch (e) { continue; }
+    }
+    for (const b of bs) {
+      const x = res[b.race_id];
+      if (!x || x.order.length < 3) continue;
+      const win = x.order.slice(0, 3).map(y => y.car).join("-");
+      const rf = x.refund.find(p => p.bet === "3連単" && p.combo === win);
+      const hit = b.tickets.some(t => t.combo === win);
+      const payout = hit && rf ? Math.round(b.unit / 100 * rf.payout) : 0;
+      try { await rpc("keirin_settle", {p_id: b.id, p_hit: hit, p_payout: payout, p_result: win}); b.hit = hit; b.payout = payout; b.result = win; } catch (e) {}
+    }
+  }
+}
+async function loadMine() {
+  const el = document.getElementById("mine");
+  if (!tok()) {
+    el.innerHTML = `<div class="card"><b>合言葉を入れてください</b><p class="note">自分の記録はこの合言葉で守られています（最初の1回だけ）。</p>
+      <input id="tk" style="width:70%"> <button type="button" onclick="try{localStorage.setItem('kbtoken',document.getElementById('tk').value.trim())}catch(e){};loadMine()">保存</button></div>`;
+    return;
+  }
+  el.innerHTML = '<p class="note">読み込み中…</p>';
+  let bets;
+  try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
+  await settle(bets);
+  const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
+  const tags = {};
+  for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
+  const tagRows = Object.entries(tags).sort((a, b) => b[1][1] - a[1][1]).map(([t, v]) => `<tr><td>${esc(t)}</td><td>${v[0]}</td><td>${v[3]}</td><td>${v[1] ? Math.round(v[2] / v[1] * 100) : 0}%</td></tr>`).join("");
+  const list = bets.map(b => `<div class="rec2"><div class="h"><span>${esc(b.race_date.slice(5))} ${esc(b.venue)}${b.race_no}R　${b.tickets.length}点 ${b.total.toLocaleString()}円</span>
+      <span>${b.hit === null ? '<span class="s">結果待ち</span>' : b.hit ? `<b class="warn">的中 ${b.payout.toLocaleString()}円</b>` : `<span class="s">外れ（${esc(b.result)}）</span>`}</span></div>
+      <div class="s">${esc(b.input || "")}　${b.tag ? "［" + esc(b.tag) + "］" : ""}${esc(b.reason || "")}　記録時の期待値 ${(b.tickets.reduce((a, t) => a + t.ev, 0) / b.tickets.length).toFixed(2)}</div></div>`).join("");
+  el.innerHTML = `<div class="card"><b>成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
+    <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
+    <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。</p></div>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+}
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};
 const isS = r => r.entries.some(e => String(e.class || "").startsWith("S"));
@@ -285,7 +437,7 @@ function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
-  return resultHtml(r, ent) + movesHtml(r, ent) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
+  return resultHtml(r, ent) + movesHtml(r, ent) + betPanel(r) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
       <div class="s">${esc(brief(x))}</div></div><div class="hide">${h2hHtml(r, c, ent)}${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
@@ -331,14 +483,16 @@ async function loadToday() {
   }
 }
 function tab(n) {
-  document.getElementById("t1").classList.toggle("on", n === 1);
-  document.getElementById("t2").classList.toggle("on", n === 2);
+  ["t1", "t2", "t3"].forEach((t, i) => document.getElementById(t).classList.toggle("on", n === i + 1));
   document.getElementById("today").classList.toggle("hide", n !== 1);
   document.getElementById("list").classList.toggle("hide", n !== 2);
+  document.getElementById("mine").classList.toggle("hide", n !== 3);
   document.getElementById("bar2").classList.toggle("hide", n !== 2);
+  if (n === 3) loadMine();
 }
 document.getElementById("t1").onclick = () => { tab(1); if (SEL.venue) history.back(); };
 document.getElementById("t2").onclick = () => tab(2);
+document.getElementById("t3").onclick = () => tab(3);
 loadToday();
 fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
   D = d.riders; R = Object.entries(d.riders);

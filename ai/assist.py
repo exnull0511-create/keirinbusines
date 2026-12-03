@@ -3,7 +3,8 @@
 1. オッズの動き（moves_for）：オッズ監視が保存するたびに live/moves.json を作る。
    {"updated_at", "races": {race_id: {"base_at", "base_min", "now_at", "now_min",
       "riders": [{"car", "p0", "p1"}]（1着の見込み：最初に見た時点 / 今）,
-      "up": [{"combo", "o0", "o1"}]（買われている目：オッズが下がった）, "down": [...]（見放された目：オッズが上がった）}}}
+      "up": [{"combo", "o0", "o1"}]（買われている目：オッズが下がった）, "down": [...]（見放された目：オッズが上がった）,
+      "n", "v"（今の3連単オッズ全部。予想アシストの買い目の採点に使う）}}}
    10〜300倍の目だけ。オッズは3連単、車番の順列順（itertools.permutations）。
 2. 連係・対戦の実績（build_pairs）：当日の出走表と、2024-01 以降の過去のレースから assist/YYYY-MM-DD.json を作る。
    {"date", "races": {race_id: {
