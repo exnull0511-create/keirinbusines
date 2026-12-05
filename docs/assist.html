@@ -58,6 +58,77 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .chips2{display:flex;gap:6px;overflow-x:auto;padding:6px 0 2px;-webkit-overflow-scrolling:touch}
 .chip{flex:0 0 auto;font:inherit;font-weight:700;min-width:48px;padding:8px 10px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--ink)}
 .chip.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}.chip.done:not(.on){opacity:.45}
+/* ── 選手カルテ ── */
+:root{--soft:#efede7;--good:#2f8a5b;--bad:#c0472f;--gold:#d4a72c}
+@media (prefers-color-scheme:dark){:root{--soft:#2a2a27;--good:#6cc493;--bad:#ec7a5f;--gold:#e2b94a}}
+.kc{padding:0;overflow:hidden}
+.kh{display:block;padding:12px 14px;cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.kh:active{background:var(--soft)}
+.kr{display:flex;align-items:center;gap:8px}.kn{font-weight:800;font-size:17px;letter-spacing:.02em}
+.km{margin-left:auto;font-size:12px;color:var(--sub);white-space:nowrap}
+.cls{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:1px 6px;background:var(--ink);color:var(--bg)}
+.cls.SS{background:var(--gold);color:#000}
+.cp{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px 1px 7px;color:#fff;background:#888}
+.cp.up{background:var(--bad)}.cp.dn{background:#3f6fb5}
+.chev{width:22px;height:22px;flex:0 0 auto;color:var(--sub);transition:transform .2s}.kc.open .chev{transform:rotate(180deg)}
+.stk{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--soft);margin-top:8px}
+.stk i{display:block;height:100%}.stk i+i{box-shadow:-1px 0 0 var(--card)}
+.stk.thin{height:6px;margin-top:6px}
+.lg{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;margin-top:5px;color:var(--ink)}
+.lg span{display:inline-flex;align-items:center;gap:4px}.lg b{font-weight:800}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block;flex:0 0 auto}
+.kq{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.q{font-size:12px;border-radius:6px;padding:2px 7px;background:var(--soft);color:var(--ink);white-space:nowrap}
+.q.hl{background:var(--acc);color:var(--bg);font-weight:800}
+.q.g{color:var(--good);font-weight:700}.q.b{color:var(--bad);font-weight:700}
+.kd{padding:2px 14px 14px;border-top:1px solid var(--line)}
+.kd.bare{border-top:0;padding:4px 0 6px}
+.sec{margin-top:14px}.sec>h4{font-size:12px;color:var(--sub);font-weight:700;margin:0 0 6px;display:flex;justify-content:space-between;gap:8px}
+.sec>h4 span{font-weight:400}
+.why{margin:6px 0 0;padding:0;list-style:none;font-size:13px}.why li{padding:2px 0 2px 16px;position:relative}
+.why li:before{content:"";position:absolute;left:4px;top:.7em;width:6px;height:6px;border-radius:50%;background:var(--sub)}
+.ph{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}
+.ph div{text-align:center}.ph i{display:flex;align-items:center;justify-content:center;height:30px;border-radius:6px;font-style:normal;font-weight:800;font-size:13px;background:var(--soft);color:var(--sub)}
+.ph i.on{color:#fff}.ph small{display:block;font-size:10px;color:var(--sub);margin-top:2px;line-height:1.2}
+.ph-ax{display:flex;justify-content:space-between;font-size:10px;color:var(--sub);margin-top:2px}
+.tl{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tile{border-radius:10px;padding:8px 10px;background:var(--soft)}
+.tile b{display:block;font-size:11px;color:var(--sub);font-weight:700}
+.tile .v{font-size:20px;font-weight:800;line-height:1.25}.tile .v small{font-size:12px;font-weight:600;color:var(--sub);margin-left:3px}
+.tile .u{font-size:11px;color:var(--sub);line-height:1.35}
+.mt{height:5px;border-radius:99px;background:color-mix(in srgb,var(--sub) 22%,transparent);margin:4px 0 3px;overflow:hidden}
+.mt i{display:block;height:100%;border-radius:99px;background:var(--acc)}
+.tile.few .v{opacity:.6}.tile b{display:flex;justify-content:space-between;gap:4px}.few-n{font-size:10px;color:var(--warn);font-weight:700;white-space:nowrap}
+.none{font-size:12px;color:var(--sub);margin-top:6px}
+.sk-c{font-size:11px;color:var(--sub)}.spark{display:block;width:100%;height:46px;margin-top:2px}
+.rcl{margin-top:4px}
+.rc{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.rc:first-child{border-top:0}
+.rb{flex:0 0 auto;width:34px;height:34px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;font-weight:800;font-size:15px;line-height:1;background:var(--soft);color:var(--ink)}
+.rb small{font-size:9px;font-weight:700}
+.rb.r1{background:var(--gold);color:#000}.rb.r2{background:#b9bdc4;color:#000}.rb.r3{background:#b87a4b;color:#fff}
+.rm{flex:1;min-width:0}.rh{font-size:13px;display:flex;flex-wrap:wrap;gap:0 6px;align-items:baseline}.rh b{font-size:14px}
+.tg{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.t{font-size:11px;border-radius:5px;padding:1px 6px;border:1px solid var(--line);white-space:nowrap}
+.t.c{border:0;color:#fff;font-weight:700}.t.g{border-color:var(--good);color:var(--good)}.t.b{border-color:var(--bad);color:var(--bad)}
+.nt{font-size:12.5px;color:var(--sub);margin-top:5px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.nt.full{-webkit-line-clamp:unset;display:block}
+.vb{flex:0 0 auto;align-self:center;display:flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:50%;background:var(--acc);color:var(--bg);text-decoration:none}
+.vb svg{width:16px;height:16px;margin-left:2px}
+.rc .lineinfo{margin-top:5px}
+.sorts{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.sorts::-webkit-scrollbar{display:none}
+.sorts button{flex:0 0 auto;font:inherit;font-size:13px;padding:6px 12px;border:1px solid var(--line);border-radius:99px;background:var(--card);color:var(--ink)}
+.sorts button.on{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.srch{position:relative;flex:1}.srch input{width:100%;padding-left:32px;padding-right:34px;border-radius:99px}
+.srch svg{position:absolute;left:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:var(--sub)}
+.srch button{position:absolute;right:4px;top:50%;transform:translateY(-50%);border:0;background:none;color:var(--sub);font-size:18px;width:30px;height:30px}
+.cnt{font-size:12px;color:var(--sub);margin:8px 2px 0}
+.more{display:block;width:100%;font:inherit;font-weight:700;padding:12px;margin:8px 0;border:1px dashed var(--acc);border-radius:12px;background:none;color:var(--acc)}
+.rr{padding:8px 0}.rr .a{align-items:center}.rr .nm2{font-weight:700}
+.rr .open-i{color:var(--sub);font-size:12px;margin-left:4px;display:inline-block;transition:transform .2s}
+.rr.op .open-i{transform:rotate(90deg)}
+.rr .kq{margin-top:5px}.rr .stk{margin-top:5px}
+.kbox{margin:2px 0 8px;padding:2px 12px 8px;border-radius:10px;background:var(--bg)}
 </style>
 </head>
 <body>
@@ -65,18 +136,10 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
   <h1>予想アシスト <a href="index.html" style="font-size:12px;font-weight:400">監視・記録 →</a></h1>
   <div class="meta" id="meta">読み込み中…</div>
   <div class="tabs"><button id="t1" class="on" type="button">今日のレース</button><button id="t2" type="button">選手で探す</button><button id="t3" type="button">自分の記録</button></div>
-  <div class="bar hide" id="bar2">
-    <input id="q" placeholder="選手名で検索（例：古性）" autocomplete="off">
-    <select id="sort">
-      <option value="n">分析数順</option>
-      <option value="sen">先行・カマシが多い順</option>
-      <option value="maku">捲りが多い順</option>
-      <option value="block">番手のブロック成功順</option>
-      <option value="tai">横の耐久が強い順</option>
-      <option value="naka">中割り成功順</option>
-      <option value="cond">調子が良い順</option>
-      <option value="lap">上りが速い順（レース内順位）</option>
-    </select>
+  <div class="hide" id="bar2">
+    <div class="bar"><label class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="選手名で検索（例：古性）" autocomplete="off" enterkeyhint="search"><button type="button" id="qx" aria-label="消す" class="hide">×</button></label></div>
+    <div class="sorts" id="sorts"></div>
   </div>
 </header>
 <main>
@@ -90,10 +153,147 @@ const URL_ = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/
 let R = [];
 const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-const chips = o => Object.entries(o || {}).filter(([k]) => k && k !== "null").sort((a, b) => b[1] - a[1])
-  .map(([k, v]) => `<span>${esc(k)} ${v}</span>`).join("") || '<span class="small">記録なし</span>';
+// ── 選手カルテの見た目 ─────────────────────────────
+// 戦法・立場の色（明るい画面でも暗い画面でも読める濃さ）
+const TAC = [["先行", "#d0573a"], ["カマシ", "#e8954a"], ["捲り", "#2f7fc1"], ["巻き返し", "#6aa9dc"], ["番手捲り", "#8a5cc2"],
+  ["マーク", "#3d9a6b"], ["追込", "#86c29a"], ["切り替え", "#c9a227"], ["仕掛けず", "#a9a7a0"]];
+const TACC = Object.fromEntries(TAC);
+const ROLE = [["先頭", "#2f6f4f"], ["番手", "#5f9a7c"], ["3番手以降", "#9dbfad"], ["単騎", "#c9a227"]];
+const PHASE = [["打鐘前", "打鐘前"], ["打鐘", "打鐘"], ["最終ホーム", "ホーム"], ["最終1〜2角", "1〜2角"], ["最終バック", "バック"], ["最終3〜4角", "3〜4角"], ["直線", "直線"]];
+const GOOD = new Set(["しっかり付いた", "耐えた", "伸びた", "鋭く伸びた", "余裕あり", "奪えた", "守った"]);
+const BAD = new Set(["千切れた", "離れた", "位置を下げた", "飛ばされた", "失速した", "一杯", "奪われた"]);
+const SORTS = [["n", "分析数"], ["cond", "調子"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
+  ["block", "番手ブロック"], ["tai", "横の耐久"], ["naka", "中割り"]];
+let SORTK = "n", SHOWN = 40;
+const sumv = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
+// 割合の帯グラフ（defs の順と色で並べる）と凡例
+function stack(o, defs, thin) {
+  const tot = sumv(o);
+  if (!tot) return "";
+  const known = new Set(defs.map(d => d[0]));
+  const rows = defs.filter(([k]) => o[k]).map(([k, c]) => [k, o[k], c]);
+  const other = Object.entries(o).filter(([k]) => !known.has(k) && k && k !== "null").reduce((a, [, v]) => a + v, 0);
+  if (other) rows.push(["その他", other, "#888"]);
+  const bar = `<div class="stk${thin ? " thin" : ""}">${rows.map(([k, v, c]) => `<i style="width:${v / tot * 100}%;background:${c}" title="${esc(k)} ${v}"></i>`).join("")}</div>`;
+  if (thin) return bar;
+  return bar + `<div class="lg">${rows.sort((a, b) => b[1] - a[1]).map(([k, v, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(k)}<b>${v}</b></span>`).join("")}</div>`;
+}
+function condPill(x) {
+  const m = x && x.cond && x.cond.mark;
+  if (!m || m === "—") return "";
+  return `<span class="cp ${m === "↑" ? "up" : m === "↓" ? "dn" : ""}">調子 ${m}</span>`;
+}
+// 数字のタイル（ラベル・値・メーター・説明）。few = 回数が少なく偶然の幅が大きい
+function tile(label, v, unit, ratio, sub, n) {
+  const few = n != null && n < 3;
+  return `<div class="tile${few ? " few" : ""}"><b>${label}${few ? '<span class="few-n">回数少</span>' : ""}</b><div class="v">${v}${unit ? `<small>${unit}</small>` : ""}</div>` +
+    (ratio != null ? `<div class="mt"><i style="width:${Math.max(0, Math.min(1, ratio)) * 100}%"></i></div>` : "") +
+    `<div class="u">${sub}</div></div>`;
+}
+function tiles(x) {
+  const b = x.bante || {}, bl = x.blocked || {}, nk = x.nakawari || {}, tb = x.tobi || {}, td = x.tobi_def || {};
+  const fol = b.follow || {}, folN = sumv(fol), good = fol["しっかり付いた"] || 0;
+  const out = [], none = [];
+  if (x.lap_rk_avg) out.push(tile("上りの速さ（レース内）", "平均" + x.lap_rk_avg, "位", x.lap_n ? x.lap_top3 / x.lap_n : null, `3位以内 ${x.lap_top3}/${x.lap_n}走`, x.lap_n));
+  else none.push("上り");
+  if (bl.n) out.push(tile("横に来られた時", Math.round(bl.held / bl.n * 100), "%耐えた", bl.held / bl.n, `耐${bl.held}・下げ${bl.down}・飛ばされ${bl.off}`, bl.n));
+  else none.push("横の耐久");
+  if (b.n) {
+    out.push(tile(`番手のとき（${b.n}回）`, folN ? Math.round(good / folN * 100) : "—", folN ? "%付けた" : "", folN ? good / folN : null,
+      `ブロック ${b.block_try ? `${b.block_ok}/${b.block_try}止め` : "なし"}・番手捲り${b.makuri}`, b.n));
+  } else none.push("番手");
+  if (nk.try) out.push(tile("直線の中割り", `${nk.ok}/${nk.try}`, "", nk.ok / nk.try, "割って伸びた／割りに行った", nk.try));
+  else none.push("中割り");
+  if (tb.try || td.n) out.push(tile("飛びつき", tb.try ? `${tb.ok}/${tb.try}` : "—", "", tb.try ? tb.ok / tb.try : null,
+    `奪えた／飛びついた${td.n ? `・飛びつかれ守った${td.kept}/${td.n}` : ""}`, tb.try || td.n));
+  else none.push("飛びつき");
+  return `<div class="tl">${out.join("")}</div>` + (none.length ? `<div class="none">記録なし：${none.join("・")}</div>` : "");
+}
+// 仕掛けた場所を、レースの流れ（打鐘前→直線）に沿った濃淡で
+function phases(x) {
+  const w = x.where || {}, mx = Math.max(0, ...PHASE.map(([k]) => w[k] || 0));
+  if (!mx) return '<div class="none">仕掛けた記録なし</div>';
+  return `<div class="ph">${PHASE.map(([k, lb]) => {
+    const v = w[k] || 0, a = v ? 0.3 + 0.7 * v / mx : 0;
+    return `<div><i class="${v ? "on" : ""}" style="${v ? `background:color-mix(in srgb,var(--acc) ${Math.round(a * 100)}%,transparent)` : ""}">${v || ""}</i><small>${lb}</small></div>`;
+  }).join("")}</div><div class="ph-ax"><span>← 早め</span><span>${x.start_pos_avg ? `仕掛けた時の位置 前から平均${x.start_pos_avg}番手` : ""}</span><span>遅め →</span></div>`;
+}
+// 着順の推移（左が古い）。3着内は色つき
+function spark(rec) {
+  const pts = [...rec].reverse().map(r => parseInt(r.rank, 10)).map(v => isNaN(v) ? null : Math.min(v, 9));
+  if (pts.filter(v => v).length < 2) return "";
+  const W = 300, H = 46, n = pts.length, X = i => n === 1 ? W / 2 : 10 + i * (W - 20) / (n - 1), Y = v => 6 + (v - 1) * (H - 12) / 8;
+  const path = pts.map((v, i) => v ? `${X(i)},${Y(v)}` : null).filter(Boolean).join(" ");
+  const col = v => v === 1 ? "var(--gold)" : v === 2 ? "#a8adb5" : v === 3 ? "#b87a4b" : "var(--sub)";
+  return `<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="着順の推移">
+    <line x1="0" x2="${W}" y1="${Y(3.5)}" y2="${Y(3.5)}" stroke="var(--line)" stroke-dasharray="3 3"/>
+    <polyline points="${path}" fill="none" stroke="var(--sub)" stroke-width="1.5" vector-effect="non-scaling-stroke"/>
+    ${pts.map((v, i) => v ? `<circle cx="${X(i)}" cy="${Y(v)}" r="${v <= 3 ? 4.5 : 3}" fill="${col(v)}" vector-effect="non-scaling-stroke"/>` : "").join("")}</svg>`;
+}
+const tone = v => GOOD.has(v) ? "g" : BAD.has(v) ? "b" : "";
+const PLAY = '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5v11l9-5.5z"/></svg>';
+function recentRow(r) {
+  const rk = parseInt(r.rank, 10);
+  const tags = [`<span class="t">${esc(r.role)}</span>`];
+  if (r.tactic) tags.push(`<span class="t c" style="background:${TACC[r.tactic] || "#888"}">${esc(r.tactic)}</span>`);
+  if (r.where && r.where !== "仕掛けず") tags.push(`<span class="t">${esc(r.where)}から${r.pos ? `・${r.pos}番手` : ""}</span>`);
+  if (r.lap) tags.push(`<span class="t${r.lap_rk && r.lap_rk <= 3 ? " g" : ""}">上り${r.lap}${r.lap_rk ? `（${r.lap_rk}位）` : ""}</span>`);
+  for (const [k, v] of [["", r.follow], ["横：", r.blocked !== "されなかった" ? r.blocked : null], ["", r.tobi !== "しなかった" ? r.tobi : null],
+    ["", r.tobi_def !== "されなかった" ? r.tobi_def : null], ["直線：", r.nobi], ["余力：", r.reserve]])
+    if (v) tags.push(`<span class="t ${tone(v)}">${k}${esc(v)}</span>`);
+  return `<div class="rc"><div class="rb ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(r.rank || "—") : rk}<small>着</small></div>
+    <div class="rm"><div class="rh"><b>${esc(r.date.slice(5).replace("-", "/"))} ${esc(r.venue)}${r.race_no}R</b><span class="s">${esc(r.race_type || "")}</span></div>
+      <div class="tg">${tags.join("")}</div>${r.line ? lineHtml(r.line, r.venue, r.car) : ""}
+      ${r.note ? `<div class="nt" onclick="this.classList.toggle('full')">${esc(r.note)}</div>` : ""}</div>
+    ${r.video ? `<a class="vb" href="${esc(r.video)}" target="_blank" rel="noopener" aria-label="映像を見る">${PLAY}</a>` : ""}</div>`;
+}
+// 折りたたんだ時にも見える要点（並べ替えの基準は強調）
+function quick(x, hk) {
+  const t = Object.entries(x.tactic || {}).filter(([k]) => k && k !== "null" && k !== "仕掛けず").sort((a, b) => b[1] - a[1])[0];
+  const b = x.bante || {}, bl = x.blocked || {}, nk = x.nakawari || {}, q = [];
+  const add = (k, txt, cls = "") => q.push(`<span class="q ${k === hk ? "hl" : cls}">${txt}</span>`);
+  if (hk === "sen") add("sen", `先行・カマシ ${((x.tactic || {})["先行"] || 0) + ((x.tactic || {})["カマシ"] || 0)}/${x.n}走`);
+  if (hk === "maku") add("maku", `捲り・巻き返し ${((x.tactic || {})["捲り"] || 0) + ((x.tactic || {})["巻き返し"] || 0)}/${x.n}走`);
+  if (t && hk !== "sen" && hk !== "maku") add("", `主に${esc(t[0])}`);
+  if (x.lap_rk_avg) add("lap", `上り平均${x.lap_rk_avg}位`, x.lap_rk_avg <= 3 ? "g" : "");
+  if (bl.n) add("tai", `横の耐久 ${bl.held}/${bl.n}`, bl.held === bl.n && bl.n >= 2 ? "g" : bl.off ? "b" : "");
+  if (b.block_try) add("block", `ブロック ${b.block_ok}/${b.block_try}`);
+  if (nk.try) add("naka", `中割り ${nk.ok}/${nk.try}`);
+  if (hk === "cond" && x.cond && x.cond.why) add("cond", esc(x.cond.why[0] || ""));
+  return `<div class="kq">${q.join("")}</div>`;
+}
+// 詳しいカルテ（bare = レース画面の中で、名前の行を省いて中身だけ出す）
+function detail(x, bare) {
+  const recs = x.recent || [];
+  const cw = x.cond && x.cond.mark !== "—" ? `<ul class="why">${(x.cond.why || []).map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : "";
+  return `<div class="kd${bare ? " bare" : ""}">
+    ${cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近3走をそれより前と比べて</span></h4>${cw}</div>` : ""}
+    <div class="sec"><h4>取った戦法<span>${x.n}走</span></h4>${stack(x.tactic, TAC)}</div>
+    <div class="sec"><h4>ラインでの立場</h4>${stack(x.role, ROLE)}</div>
+    <div class="sec"><h4>仕掛けた場所</h4>${phases(x)}</div>
+    <div class="sec"><h4>脚と技術<span>数字は回数。少ない項目は目安</span></h4>${tiles(x)}</div>
+    <div class="sec"><h4>直近のレース<span>新しい順・文章はタップで全文</span></h4>${spark(recs) ? `<div class="sk-c"><span>着順の推移（左が古い・点線より上が3着内）</span></div>${spark(recs)}` : ""}<div class="rcl">${recs.map(recentRow).join("")}</div></div>
+  </div>`;
+}
+function card(name, x, opt = {}) {
+  if (opt.bare) return detail(x, true);
+  return `<div class="card kc"><div class="kh" role="button" tabindex="0" onclick="toggleK(this)">
+      <div class="kr"><span class="kn">${esc(name)}</span><span class="cls ${esc(x.class || "")}">${esc(x.class || "")}</span>${condPill(x)}
+        <span class="km">${esc(normPref(x.pref))}・${x.n}走/${x.meets}節</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg></div>
+      ${stack(x.tactic, TAC, true)}${quick(x, opt.hk)}</div>
+    <div class="det hide" data-name="${esc(name)}"></div></div>`;
+}
+// 開いたときに中身を作る（671人ぶんを最初から作ると重いため）
+function toggleK(h) {
+  const c = h.parentNode, d = c.querySelector(".det");
+  if (!d.innerHTML) d.innerHTML = detail(D[d.dataset.name]);
+  d.classList.toggle("hide");
+  c.classList.toggle("open", !d.classList.contains("hide"));
+}
+// 並べ替えの基準（その記録が無い選手は -1 で外す）
 function score(k, x) {
-  const t = x.tactic || {}, b = x.bante, bl = x.blocked, nk = x.nakawari;
+  const t = x.tactic || {}, b = x.bante || {}, bl = x.blocked || {}, nk = x.nakawari || {};
   if (k === "sen") return ((t["先行"] || 0) + (t["カマシ"] || 0)) / x.n;
   if (k === "maku") return ((t["捲り"] || 0) + (t["巻き返し"] || 0)) / x.n;
   if (k === "block") return b.block_try ? b.block_ok / b.block_try + b.block_try / 100 : -1;
@@ -103,46 +303,17 @@ function score(k, x) {
   if (k === "naka") return nk.try ? nk.ok / nk.try + nk.try / 100 : -1;
   return x.n;
 }
-function card(name, x) {
-  const b = x.bante, bl = x.blocked, nk = x.nakawari;
-  const role = Object.entries(x.role || {}).sort((a, c) => c[1] - a[1]).map(([k, v]) => `${k}${v}`).join("・");
-  const fol = b.follow || {};
-  const folN = Object.values(fol).reduce((s, v) => s + v, 0);
-  const recs = (x.recent || []).map(r => `<div class="rec"><div class="h"><span>${esc(r.date.slice(5))} ${esc(r.venue)}${r.race_no}R <span class="small">${esc(r.race_type || "")}</span></span><span>${esc(r.rank)}着${r.tobi && r.tobi !== "しなかった" ? `　${esc(r.tobi)}` : ""}${r.tobi_def && r.tobi_def !== "されなかった" ? `　${esc(r.tobi_def)}` : ""}${r.nobi ? `　${esc(r.nobi)}` : ""}${r.reserve ? `・余力${esc(r.reserve)}` : ""}${r.lap ? `　上り${r.lap}${r.lap_rk ? `（${r.lap_rk}位）` : ""}` : ""}</span></div>
-    <div>${esc(r.role)}／${esc(r.tactic)}${r.where && r.where !== "仕掛けず" ? `／${esc(r.where)}から` + (r.pos ? `（前から${r.pos}番手）` : "") : ""}</div>
-    ${r.line ? lineHtml(r.line, r.venue, r.car) : ""}
-    <div class="n">${esc(r.note)} ${r.video ? `<a href="${esc(r.video)}" target="_blank" rel="noopener">映像</a>` : ""}</div></div>`).join("");
-  return `<div class="card"><div class="top" onclick="this.parentNode.querySelector('.det').classList.toggle('hide')">
-    <span class="nm">${esc(name)} ${condBadge(x)}</span><span class="tag">${esc(x.class || "")} ${esc(normPref(x.pref))}・${x.n}走/${x.meets}節</span></div>
-    <div class="sum">立場：${esc(role)}</div>
-    ${x.cond ? `<div class="sum">調子：${esc(x.cond.mark)} ${esc((x.cond.why || []).join("、"))}</div>` : ""}
-    <div class="det hide">
-      <div class="grid">
-        <div class="box"><b>取った戦法</b><div class="chips">${chips(x.tactic)}</div></div>
-        <div class="box"><b>仕掛けた場所</b><div class="chips">${chips(x.where)}</div>
-          <div class="small">仕掛けた時の位置：${x.start_pos_avg ? "前から平均" + x.start_pos_avg + "番手" : "—"}</div></div>
-        <div class="box"><b>番手のとき（${b.n}回）</b>
-          <div class="small">追走：${folN ? Object.entries(fol).map(([k, v]) => `${esc(k)}${v}`).join("・") : "—"}</div>
-          <div class="small">ブロック：${b.block_try ? `${b.block_ok}/${b.block_try}回止めた（${pct(b.block_ok, b.block_try)}）` : "しなかった/機会なし"}</div>
-          <div class="small">番手捲り：${b.n ? `${b.makuri}/${b.n}回` : "—"}</div></div>
-        <div class="box"><b>横に来られた時（${bl.n}回）</b>
-          ${bl.n ? `<div class="big">${pct(bl.held, bl.n)}</div><div class="small">耐えた${bl.held}・下げた${bl.down}・飛ばされた${bl.off}</div>` : '<div class="small">記録なし</div>'}</div>
-        <div class="box"><b>上りタイム</b>${x.lap_rk_avg ? `<span class="big">平均${x.lap_rk_avg}位</span> <span class="small">上り3位以内 ${x.lap_top3}/${x.lap_n}回（レース内の速さの順位。タイムはバンクの大きさで違うため）</span>` : '<span class="small">記録なし</span>'}</div>
-        <div class="box"><b>飛びつき</b>${x.tobi && x.tobi.try ? `<span class="big">${x.tobi.ok}/${x.tobi.try}</span> <span class="small">番手を奪った／飛びついた回数</span>` : '<span class="small">記録なし</span>'}
-          ${x.tobi_def && x.tobi_def.n ? `<div class="small">番手で飛びつかれた時：守った${x.tobi_def.kept}/${x.tobi_def.n}回</div>` : ""}</div>
-        <div class="box"><b>直線の中割り</b>
-          ${nk.try ? `<span class="big">${nk.ok}/${nk.try}</span> <span class="small">割って伸びた／割りに行った回数</span>` : '<span class="small">割りに行った記録なし</span>'}</div>
-      </div>
-      ${recs}
-    </div></div>`;
-}
 function draw() {
-  const q = document.getElementById("q").value.trim(), k = document.getElementById("sort").value;
+  const q = document.getElementById("q").value.trim(), k = SORTK;
+  document.getElementById("qx").classList.toggle("hide", !q);
+  document.getElementById("sorts").innerHTML = SORTS.map(([v, lb]) => `<button type="button" class="${v === k ? "on" : ""}" onclick="SORTK='${v}';SHOWN=40;draw()">${lb}</button>`).join("");
   let a = R.filter(([n]) => !q || n.replace(/\s/g, "").includes(q.replace(/\s/g, "")));
   if (k !== "n") a = a.filter(([, x]) => score(k, x) >= 0);
   a.sort((p, c) => score(k, c[1]) - score(k, p[1]));
-  document.getElementById("list").innerHTML = a.slice(0, 80).map(([n, x]) => card(n, x)).join("") ||
-    '<p class="note">該当する選手がいません。</p>';
+  const el = document.getElementById("list");
+  el.innerHTML = `<div class="cnt">${a.length}人${a.length > SHOWN ? `（上位${SHOWN}人を表示）` : ""}${k !== "n" ? "・その記録がある選手だけ" : ""}</div>` +
+    (a.slice(0, SHOWN).map(([n, x]) => card(n, x, {hk: k})).join("") || '<p class="note">該当する選手がいません。</p>') +
+    (a.length > SHOWN ? `<button type="button" class="more" onclick="SHOWN+=40;draw()">さらに40人を表示</button>` : "");
 }
 const RAW = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/";
 const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
@@ -166,19 +337,8 @@ function condBadge(x) {
   return `<span class="cb ${m === "↑" ? "up" : m === "↓" ? "dn" : "fl"}">${m}</span>`;
 }
 function brief(x) {
-  if (!x) return "カルテなし";
-  const top = Object.entries(x.tactic || {}).filter(([k]) => k && k !== "null").sort((a, b) => b[1] - a[1]).slice(0, 2).map(([k, v]) => `${k}${v}`).join("・");
-  const w = Object.entries(x.where || {}).sort((a, b) => b[1] - a[1])[0];
-  const b = x.bante, bl = x.blocked, nk = x.nakawari, out = [`${x.n}走`, top];
-  if (w) out.push(`仕掛け:${w[0]}`);
-  if (b.n) out.push(`番手${b.n}回(止め${b.block_ok}/${b.block_try}・番捲${b.makuri})`);
-  if (bl.n) out.push(`横:耐${bl.held}/${bl.n}`);
-  if (nk.try) out.push(`中割${nk.ok}/${nk.try}`);
-  if (x.tobi && x.tobi.try) out.push(`飛びつき${x.tobi.ok}/${x.tobi.try}`);
-  if (x.tobi_def && x.tobi_def.n) out.push(`飛びつかれ守${x.tobi_def.kept}/${x.tobi_def.n}`);
-  if (x.lap_rk_avg) out.push(`上り平均${x.lap_rk_avg}位`);
-  if (x.cond && x.cond.mark !== "—" && x.cond.mark !== "→") out.push(`調子${x.cond.mark}（${(x.cond.why || []).join("、")}）`);
-  return out.join("　");
+  if (!x) return '<div class="s">カルテなし（直近の分析記録がない）</div>';
+  return stack(x.tactic, TAC, true) + quick(x, null);
 }
 // 終わったかどうかは締切の5分後を過ぎたかで判断（出走表のデータは朝に取ったきりで「終了」が更新されないため）
 const nowHM = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
@@ -452,8 +612,8 @@ function raceView(r) {
   const tac = r.tactics || {};
   return resultHtml(r, ent) + movesHtml(r, ent) + betPanel(r) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span>${esc(e.name)} ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}</span></div>
-      <div class="s">${esc(brief(x))}</div></div><div class="hide">${h2hHtml(r, c, ent)}${x ? card(e.name, x).replace('det hide', 'det') : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span> ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}<span class="open-i">›</span></span></div>
+      ${brief(x)}</div><div class="hide kbox">${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("");
 }
 // 画面は1分ごと（オッズの動き・結果の更新）に描き直すので、入力中の買い目・開いた欄・開いた選手のカルテを残す
@@ -473,7 +633,7 @@ function restoreUI(el, k) {
   for (const [id, v] of Object.entries(k.val)) { const x = document.getElementById(id); if (x) x.value = v; }
   const bm = document.getElementById("bm"); if (bm && k.bm) bm.textContent = k.bm;
   const rr = [...el.querySelectorAll(".rr")];
-  for (const i of k.open) if (rr[i] && rr[i].nextElementSibling) rr[i].nextElementSibling.classList.remove("hide");
+  for (const i of k.open) if (rr[i] && rr[i].nextElementSibling) { rr[i].nextElementSibling.classList.remove("hide"); rr[i].classList.add("op"); }
   if (k.act) { const x = document.getElementById(k.act); if (x) x.focus({preventScroll: true}); }
   window.scrollTo(0, k.y);
 }
@@ -535,8 +695,8 @@ fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
   document.getElementById("meta").textContent = `${R.length}人・${d.races}レース分析　更新 ${d.updated_at.replace("T", " ").slice(5, 16)}`;
   draw(); drawToday();
 }).catch(() => document.getElementById("meta").textContent = "まだ集計がありません（分析が終わると表示されます）");
-document.getElementById("q").oninput = draw;
-document.getElementById("sort").onchange = draw;
+document.getElementById("q").oninput = () => { SHOWN = 40; draw(); };
+document.getElementById("qx").onclick = () => { document.getElementById("q").value = ""; SHOWN = 40; draw(); };
 </script>
 </body>
 </html>
