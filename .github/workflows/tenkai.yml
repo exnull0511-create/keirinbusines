@@ -1,0 +1,39 @@
+# 展開予想AI（ai/tenkai.py）。展開を複数出させてフォーメーションを組ませる。過去の映像分析済みS級レースで検証する用（手動）。
+name: tenkai
+on:
+  workflow_dispatch:
+    inputs:
+      since: { default: "2026-10-15", description: "この日から" }
+      until: { default: "2026-12-05", description: "この日まで" }
+      limit: { default: "30", description: "1系統あたりの上限レース数" }
+      workers: { default: "4", description: "1系統あたりの同時実行数" }
+
+permissions:
+  contents: write
+
+jobs:
+  tenkai:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2]
+    concurrency:
+      group: tenkai-${{ matrix.shard }}
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests numpy pandas
+      - run: bash tools/data_branch.sh checkout
+      - run: |
+          python -m ai.tenkai run --data data --minutes 280 --shard ${{ matrix.shard }} --shards 3 \
+            --since "${{ github.event.inputs.since }}" --until "${{ github.event.inputs.until }}" \
+            --limit "${{ github.event.inputs.limit }}" --workers "${{ github.event.inputs.workers }}"
+      - if: always()
+        run: bash tools/data_branch.sh push "展開予想AI shard ${{ matrix.shard }}"
