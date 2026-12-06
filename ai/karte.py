@@ -9,7 +9,7 @@
       "role": {立場: 回数},
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
-      "nakawari": {"try", "ok"}, "tobi": {"try", "ok"}（飛びつき）, "tobi_def": {"n", "kept"}（番手で飛びつかれた時に守ったか）, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "lead"（先頭のときの戦法：前受けから突っ張ったか・それ以外の戦法、条件別。lead_stats() を参照）, "cond": {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts", "why", "runs"}（調子の目安。form() を参照）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
+      "nakawari": {"try", "ok"}, "tobi": {"try", "ok"}（飛びつき）, "tobi_def": {"n", "kept"}（番手で飛びつかれた時に守ったか）, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "start"（スタートを取る力：車番と型で見込みを出して実際のS回数と比べる。start_stats() を参照）, "lead"（先頭のときの戦法：前受けから突っ張ったか・それ以外の戦法、条件別。lead_stats() を参照）, "cond": {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts", "why", "runs"}（調子の目安。form() を参照）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
       "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "line"（[車番, 名字, 府県] を前から順に）, "car", "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
@@ -83,6 +83,50 @@ def lead_stats(vids, races):
     for o in out.values():
         o["other"] = dict(o["other"].most_common())
         o["runs"] = sorted(o["runs"], key=lambda z: (z["date"], z["race_no"]), reverse=True)[:12]
+    return out
+
+
+def start_stats(data, names, since="2025-06-01"):
+    """スタート（S）の取り方。S は車番で取りやすさが大きく違う（内枠ほど取りやすい）ので、
+    「その選手が引いた車番で、同じ型（逃・両・追）・同じ頭数の選手が平均どれだけSを取ったか」を見込みにして、
+    実際のS回数と比べる。全レース（映像の有無に関係なく）、since 以降。
+    戻り値: 選手名 -> {"n", "s", "exp", "ratio"（見込みの何倍。少ない回数は1倍に寄せる）, "by": {車番: [走数, S回数, 平均の率]}}"""
+    rows = []
+    base = collections.defaultdict(lambda: [0, 0])
+    for f in sorted(glob.glob(str(data / "races" / "*" / "*.jsonl.gz"))):
+        if Path(f).name[:10] < since:
+            continue
+        for l in gzip.open(f, "rt", encoding="utf-8"):
+            r = json.loads(l)
+            if not r.get("result"):
+                continue
+            n = len(r["entries"])
+            cls = "S" if any(str(e.get("class", "")).startswith("S") for e in r["entries"]) else "A"
+            sb = {y["car"]: y.get("sb") or "" for y in r["result"]}
+            if not any("S" in v for v in sb.values()):
+                continue   # S の記録が無いレース（取り消し・記録漏れ）は数えない
+            for e in r["entries"]:
+                key = (cls, n, e["car"], e.get("style"))
+                got = "S" in sb.get(e["car"], "")
+                base[key][0] += 1
+                base[key][1] += got
+                if e["name"] in names:
+                    rows.append((e["name"], key, got))
+    out = {}
+    for nm, key, got in rows:
+        o = out.setdefault(nm, {"n": 0, "s": 0, "exp": 0.0, "by": {}})
+        rate = base[key][1] / base[key][0]
+        o["n"] += 1
+        o["s"] += got
+        o["exp"] += rate
+        b = o["by"].setdefault(str(key[2]), [0, 0, 0.0])
+        b[0] += 1
+        b[1] += got
+        b[2] += rate
+    for o in out.values():
+        o["ratio"] = round((o["s"] + 1) / (o["exp"] + 1), 2)
+        o["exp"] = round(o["exp"], 1)
+        o["by"] = {c: [b[0], b[1], round(b[2] / b[0], 3)] for c, b in sorted(o["by"].items(), key=lambda t: int(t[0]))}
     return out
 
 
@@ -306,6 +350,7 @@ def main(argv=None):
                                     "video": x.get("video_url")})
     FH = form_history(a.data, set(K))
     LEAD = lead_stats(vids, races)
+    START = start_stats(a.data, set(K))
     out = {}
     for name, k in K.items():
         k["cond"] = form(FH.get(name, []), k["recent"])
@@ -318,7 +363,7 @@ def main(argv=None):
                      "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
                      "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
                      "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "tobi": k["tobi"], "tobi_def": k["tobi_def"], "recent": k["recent"],
-                     "lead": LEAD.get(name)}
+                     "lead": LEAD.get(name), "start": START.get(name)}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)
     (a.data / "karte" / "riders.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")

@@ -166,7 +166,7 @@ const ROLE = [["先頭", "#2f6f4f"], ["番手", "#5f9a7c"], ["3番手以降", "#
 const PHASE = [["打鐘前", "打鐘前"], ["打鐘", "打鐘"], ["最終ホーム", "ホーム"], ["最終1〜2角", "1〜2角"], ["最終バック", "バック"], ["最終3〜4角", "3〜4角"], ["直線", "直線"]];
 const GOOD = new Set(["しっかり付いた", "耐えた", "伸びた", "鋭く伸びた", "余裕あり", "奪えた", "守った"]);
 const BAD = new Set(["千切れた", "離れた", "位置を下げた", "飛ばされた", "失速した", "一杯", "奪われた"]);
-const SORTS = [["n", "分析数"], ["cond", "調子"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
+const SORTS = [["n", "分析数"], ["cond", "調子"], ["start", "スタートが早い"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
   ["block", "番手ブロック"], ["tai", "横の耐久"], ["naka", "中割り"]];
 let SORTK = "n", SHOWN = 40;
 const sumv = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
@@ -199,6 +199,20 @@ function formBox(x) {
     <table class="bt"><tr><th>日付</th><th>レース</th><th>人気</th><th>着</th><th>3着内の見込み</th><th>上り</th></tr>${runs}</table></div>`;
 }
 // 先頭（ラインの先頭・自力の単騎）のときの戦法。映像を分析したレースだけ。前受けは公式のS（スタート）で判定し、突っ張ったかは映像で判定
+// スタート：車番で取りやすさが違うので、引いた車番・型・頭数ごとの平均から見込みを出して実際のS回数と比べる
+function startBox(x) {
+  const S = x.start;
+  if (!S || !S.n) return "";
+  const lab = S.n < 20 ? "回数が少ない" : S.ratio >= 1.5 ? "スタートが早い（取りに行く）" : S.ratio >= 1.15 ? "やや早い" : S.ratio <= 0.6 ? "ほとんど取りに行かない" : S.ratio <= 0.85 ? "やや遅い" : "平均くらい";
+  const rows = Object.entries(S.by).map(([c, b]) => {
+    const pct = b[0] ? b[1] / b[0] : 0, cls = b[0] >= 5 && pct >= b[2] * 1.5 ? "good" : b[0] >= 5 && pct <= b[2] * 0.5 ? "bad" : "";
+    return `<tr class="${cls}"><td>${c}番車</td><td>${b[0]}走</td><td>${b[1]}回（${Math.round(pct * 100)}%）</td><td>${Math.round(b[2] * 100)}%</td></tr>`;
+  }).join("");
+  return `<div class="sec"><h4>スタート<span>${S.n}走（2025年6月〜・全レース）</span></h4>
+    <div class="lb"><b class="${S.ratio >= 1.5 ? "warn" : ""}">見込みの${S.ratio}倍：${lab}</b><div class="small">S ${S.s}回 ／ 同じ車番・同じ型（逃・両・追）・同じ頭数の選手の平均なら ${S.exp}回</div></div>
+    <table class="bt"><tr><th>車番</th><th>走数</th><th>Sを取った</th><th>平均</th></tr>${rows}</table>
+    <div class="small">内枠ほどSを取りやすいので、車番ごとに平均と比べています。</div></div>`;
+}
 function leadBox(x) {
   const L = x.lead;
   if (!L || !L.n) return "";
@@ -296,6 +310,7 @@ function quick(x, hk) {
   if (hk === "sen") add("sen", `先行・カマシ ${((x.tactic || {})["先行"] || 0) + ((x.tactic || {})["カマシ"] || 0)}/${x.n}走`);
   if (hk === "maku") add("maku", `捲り・巻き返し ${((x.tactic || {})["捲り"] || 0) + ((x.tactic || {})["巻き返し"] || 0)}/${x.n}走`);
   if (t && hk !== "sen" && hk !== "maku") add("", `主に${esc(t[0])}`);
+  if (x.start && x.start.n >= 20) add("start", `S力${x.start.ratio}倍`, x.start.ratio >= 1.5 ? "g" : x.start.ratio <= 0.6 ? "b" : "");
   if (x.lap_rk_avg) add("lap", `上り平均${x.lap_rk_avg}位`, x.lap_rk_avg <= 3 ? "g" : "");
   if (bl.n) add("tai", `横の耐久 ${bl.held}/${bl.n}`, bl.held === bl.n && bl.n >= 2 ? "g" : bl.off ? "b" : "");
   if (b.block_try) add("block", `ブロック ${b.block_ok}/${b.block_try}`);
@@ -310,6 +325,7 @@ function detail(x, bare) {
   return `<div class="kd${bare ? " bare" : ""}">
     ${x.cond && x.cond.parts ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近5走・新しい走ほど重く</span></h4>${formBox(x)}${cw}</div>`
       : cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}</h4>${cw}</div>` : ""}
+    ${startBox(x)}
     ${leadBox(x)}
     <div class="sec"><h4>取った戦法<span>${x.n}走</span></h4>${stack(x.tactic, TAC)}</div>
     <div class="sec"><h4>ラインでの立場</h4>${stack(x.role, ROLE)}</div>
@@ -342,6 +358,7 @@ function score(k, x) {
   if (k === "block") return b.block_try ? b.block_ok / b.block_try + b.block_try / 100 : -1;
   if (k === "tai") return bl.n ? bl.held / bl.n + bl.n / 100 : -1;
   if (k === "cond") return x.cond && x.cond.score !== null && x.cond.score !== undefined ? x.cond.score + 10 : -1;
+  if (k === "start") return x.start && x.start.n >= 20 ? x.start.ratio : -1;
   if (k === "lap") return x.lap_rk_avg ? 100 - x.lap_rk_avg + x.lap_n / 1000 : -1;
   if (k === "naka") return nk.try ? nk.ok / nk.try + nk.try / 100 : -1;
   return x.n;
