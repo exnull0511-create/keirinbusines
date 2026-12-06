@@ -70,6 +70,7 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .cls.SS{background:var(--gold);color:#000}
 .cp{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px 1px 7px;color:#fff;background:#888}
 .cp.up{background:var(--bad)}.cp.dn{background:#3f6fb5}
+.lb{font-size:13px;margin:4px 0}.lb div{margin:2px 0}
 .fbox{margin:4px 0}.fb{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}.fl1{width:30px;font-weight:700}
 .track{position:relative;flex:0 0 110px;height:8px;background:var(--line);border-radius:4px}.mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
 .fill{position:absolute;top:0;bottom:0;border-radius:4px}.fill.pos{background:var(--bad)}.fill.neg{background:#3f6fb5}
@@ -197,6 +198,27 @@ function formBox(x) {
     ${bar("映像", p["映像"], 1.5, "伸び・余力・千切れ・横")}
     <table class="bt"><tr><th>日付</th><th>レース</th><th>人気</th><th>着</th><th>3着内の見込み</th><th>上り</th></tr>${runs}</table></div>`;
 }
+// 先頭（ラインの先頭・自力の単騎）のときの戦法。映像を分析したレースだけ。前受けは公式のS（スタート）で判定し、突っ張ったかは映像で判定
+function leadBox(x) {
+  const L = x.lead;
+  if (!L || !L.n) return "";
+  const m = L.mae, o = L.other || {};
+  const ot = ["先行", "カマシ", "捲り", "巻き返し", "仕掛けず", "追込", "マーク", "切り替え"].filter(t => o[t]).map(t => `${t}${o[t]}`).join("・") || "—";
+  const order = {"ラインの車数": ["2車", "3車以上", "単騎"], "何分戦": ["2〜3分戦", "4分戦以上"], "ほかの先行型": ["0人", "1人", "2人以上"], "何日目": ["初日", "2日目以降"]};
+  const rows = Object.entries(order).map(([k, vs]) => vs.filter(v => L.by[k] && L.by[k][v]).map((v, i) => {
+    const b = L.by[k][v];
+    return `<tr><td>${i ? "" : esc(k)}</td><td>${esc(v)}</td><td>${b.mae_n ? `<b>${b.tsuppari}/${b.mae_n}</b>` : "—"}</td><td>${b.n ? `${b.sen}・${b.kamashi}・${b.makuri}・${b.nashi}` : "—"}</td></tr>`;
+  }).join("")).join("");
+  const runs = (L.runs || []).slice(0, 8).map(r => `<tr><td>${esc(String(r.date).slice(5))}</td><td>${esc(r.venue)}${r.race_no}R</td><td>${r.size === 1 ? "単騎" : r.size + "車"}・${r.groups}分戦</td>
+    <td>${r.mae ? `<b>前受け→${esc(r.act)}</b>` : esc(r.act || "")}${r.where && r.where !== "仕掛けず" ? `（${esc(r.where)}）` : ""}</td><td>${esc(r.rank || "")}着</td>
+    <td>${r.video ? `<a href="${esc(r.video)}" target="_blank" rel="noopener">▶</a>` : ""}</td></tr>`).join("");
+  return `<div class="sec"><h4>先頭のときの戦法<span>映像を分析した${L.n}走</span></h4>
+    <div class="lb"><div><b>前受けした時</b>（${m.n}回）：${m.n ? `<span class="warn">突っ張り${m["突っ張り"]}</span>・引いて仕掛け${m["引いて仕掛け"]}・仕掛けず${m["仕掛けず"]}` : "記録なし"}</div>
+    <div><b>それ以外</b>（${L.n - m.n}回）：${ot}</div></div>
+    <table class="bt"><tr><th colspan="2">条件</th><th>前受け<br>突っ張り</th><th>それ以外<br>先行・カマシ・捲り・なし</th></tr>${rows}</table>
+    <table class="bt"><tr><th>日付</th><th>レース</th><th>ライン・番組</th><th>戦法（仕掛け）</th><th>着</th><th></th></tr>${runs}</table>
+    <div class="small">前受け＝ラインの誰かがS（スタート）を取ったレース。突っ張り＝そのまま先行。回数が少ないので目安です。</div></div>`;
+}
 function condPill(x) {
   const m = x && x.cond && x.cond.mark;
   if (!m || m === "—") return "";
@@ -288,6 +310,7 @@ function detail(x, bare) {
   return `<div class="kd${bare ? " bare" : ""}">
     ${x.cond && x.cond.parts ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近5走・新しい走ほど重く</span></h4>${formBox(x)}${cw}</div>`
       : cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}</h4>${cw}</div>` : ""}
+    ${leadBox(x)}
     <div class="sec"><h4>取った戦法<span>${x.n}走</span></h4>${stack(x.tactic, TAC)}</div>
     <div class="sec"><h4>ラインでの立場</h4>${stack(x.role, ROLE)}</div>
     <div class="sec"><h4>仕掛けた場所</h4>${phases(x)}</div>

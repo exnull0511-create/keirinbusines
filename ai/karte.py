@@ -9,7 +9,7 @@
       "role": {立場: 回数},
       "bante": {"n", "follow": {...}, "block_try", "block_ok", "makuri"},   番手のときだけ
       "blocked": {"n"（受けた回数）, "held"（耐えた）, "down"（位置を下げた）, "off"（飛ばされた）},
-      "nakawari": {"try", "ok"}, "tobi": {"try", "ok"}（飛びつき）, "tobi_def": {"n", "kept"}（番手で飛びつかれた時に守ったか）, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "cond": {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts", "why", "runs"}（調子の目安。form() を参照）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
+      "nakawari": {"try", "ok"}, "tobi": {"try", "ok"}（飛びつき）, "tobi_def": {"n", "kept"}（番手で飛びつかれた時に守ったか）, "lap_rk_avg"（上りタイムがレース内で何番目に速かったかの平均）, "lead"（先頭のときの戦法：前受けから突っ張ったか・それ以外の戦法、条件別。lead_stats() を参照）, "cond": {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts", "why", "runs"}（調子の目安。form() を参照）, "lap_top3"/"lap_n"（上り3位以内の回数/記録数）,
       "recent": [{"date", "venue", "race_no", "role", "tactic", "where", "pos", "rank", "lap"（上りタイム）, "lap_rk"（レース内で何番目に速いか）, "line"（[車番, 名字, 府県] を前から順に）, "car", "note", "video"}]  新しい順
   }}}
 ダッシュボード docs/karte.html が読む。
@@ -23,6 +23,67 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 JST = timezone(timedelta(hours=9))
+
+
+SEN_TYPE = {"先行", "押え先", "カマシ"}          # 記者予想の戦法で「先行型」
+JIRIKI = SEN_TYPE | {"自在", "まくり", "追上", "イン待"}
+
+
+def lead_stats(vids, races):
+    """先頭選手の戦法（映像を分析したレースだけ、直近3節に限らず全部）。
+    前受け = ラインの誰かが S（スタート）を取った（公式の記録）。そこから突っ張ったか・引いたかは映像の戦法で判定する。
+    条件ごと（ラインの車数・何分戦・自分以外の先行型の人数・何日目）に数える。
+    戻り値: 選手名 -> {"n", "mae": {"n", "tsuppari", "hiku", "nashi"}, "other": {戦法: 回数}, "by": {条件: {値: {...}}}, "runs": [...]}"""
+    out = {}
+    for rid, x in vids.items():
+        r = races.get(rid)
+        if not r:
+            continue
+        L = (r.get("line") or {}).get("lines") or []
+        tac = {int(k): t for k, t in ((r.get("line") or {}).get("tactics") or {}).items()}
+        sb = {y["car"]: y.get("sb") or "" for y in r["result"]}
+        ent = {e["car"]: e["name"] for e in r["entries"]}
+        vv = {v.get("car"): v for v in x["result"].get("riders", [])}
+        sen = [l[0] for l in L if tac.get(l[0]) in SEN_TYPE]
+        n_day = int(rid[10:12])
+        for l in L:
+            c = l[0]
+            v = vv.get(c)
+            if not v or not ent.get(c) or (len(l) == 1 and tac.get(c) not in JIRIKI):
+                continue
+            mae = any("S" in sb.get(m, "") for m in l)
+            t = v.get("tactic")
+            act = ("突っ張り" if t == "先行" else "仕掛けず" if t in ("仕掛けず", "追込", "マーク") else "引いて仕掛け") if mae else t
+            conds = {"ラインの車数": "単騎" if len(l) == 1 else "2車" if len(l) == 2 else "3車以上",
+                     "何分戦": "2〜3分戦" if len(L) <= 3 else "4分戦以上",
+                     "ほかの先行型": f"{len([c2 for c2 in sen if c2 != c])}人" if len([c2 for c2 in sen if c2 != c]) < 2 else "2人以上",
+                     "何日目": "初日" if n_day == 1 else "2日目以降"}
+            o = out.setdefault(ent[c], {"n": 0, "mae": {"n": 0, "突っ張り": 0, "引いて仕掛け": 0, "仕掛けず": 0}, "other": collections.Counter(),
+                                        "by": {}, "runs": []})
+            o["n"] += 1
+            if mae:
+                o["mae"]["n"] += 1
+                o["mae"][act] += 1
+            else:
+                o["other"][t] += 1
+            for ck, cv in conds.items():
+                b = o["by"].setdefault(ck, {}).setdefault(cv, {"mae_n": 0, "tsuppari": 0, "n": 0, "sen": 0, "kamashi": 0, "makuri": 0, "nashi": 0})
+                if mae:
+                    b["mae_n"] += 1
+                    b["tsuppari"] += act == "突っ張り"
+                else:
+                    b["n"] += 1
+                    b["sen"] += t == "先行"
+                    b["kamashi"] += t == "カマシ"
+                    b["makuri"] += t in ("捲り", "巻き返し")
+                    b["nashi"] += t in ("仕掛けず", "追込", "マーク", "切り替え")
+            o["runs"].append({"date": r["date"], "venue": r["venue"], "race_no": r["race_no"], "mae": mae, "act": act, "where": v.get("start_where"),
+                              "size": len(l), "groups": len(L), "rank": next((y["rank"] for y in r["result"] if y["car"] == c), None),
+                              "video": x.get("video_url")})
+    for o in out.values():
+        o["other"] = dict(o["other"].most_common())
+        o["runs"] = sorted(o["runs"], key=lambda z: (z["date"], z["race_no"]), reverse=True)[:12]
+    return out
 
 
 def form_history(data, names, since="2026-06-01"):
@@ -244,6 +305,7 @@ def main(argv=None):
                                     "nobi": v.get("nobi"), "reserve": v.get("reserve"), "tobi": v.get("tobi"), "tobi_def": v.get("tobi_def"),
                                     "video": x.get("video_url")})
     FH = form_history(a.data, set(K))
+    LEAD = lead_stats(vids, races)
     out = {}
     for name, k in K.items():
         k["cond"] = form(FH.get(name, []), k["recent"])
@@ -255,7 +317,8 @@ def main(argv=None):
                      # 上りタイムはバンク（333m・400m・500m）で大きく違うので、平均はレース内の順位で出す
                      "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
                      "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
-                     "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "tobi": k["tobi"], "tobi_def": k["tobi_def"], "recent": k["recent"]}
+                     "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "tobi": k["tobi"], "tobi_def": k["tobi_def"], "recent": k["recent"],
+                     "lead": LEAD.get(name)}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)
     (a.data / "karte" / "riders.json").write_text(json.dumps(res, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
