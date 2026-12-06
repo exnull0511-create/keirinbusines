@@ -71,7 +71,9 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .cp{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px 1px 7px;color:#fff;background:#888}
 .cp.up{background:var(--bad)}.cp.dn{background:#3f6fb5}
 .lb{font-size:13px;margin:4px 0}
-.stl{font-size:12px;margin:2px 0}.mae{font-size:13px;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.stl{font-size:12px;margin:2px 0}.fg{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:4px;border:1px solid currentColor}
+table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
+.mae{font-size:13px;margin:6px 0;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
 .lr{display:inline-flex;align-items:center;gap:3px;margin:3px 6px 3px 0;padding:2px 8px 2px 3px;border:1px solid var(--line);border-radius:99px;font-weight:700}
 .lr.top{border-color:#2f6fb5;color:#2f6fb5}.lrn{display:inline-block;min-width:18px;text-align:center;border-radius:99px;background:var(--line);font-size:11px}
 .lr.top .lrn{background:#2f6fb5;color:#fff}.lrb{display:inline-block;font-size:11px;font-weight:800;color:#2f6fb5;border:1px solid #2f6fb5;border-radius:5px;padding:0 5px;margin-right:6px}.sh{display:inline-block;background:#2f6fb5;color:#fff;font-weight:800;border-radius:5px;padding:0 6px;margin-right:4px}.lb div{margin:2px 0}
@@ -384,6 +386,9 @@ const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 let D = {}, T = null, A = null, M = null;
 // 連係・対戦の実績（朝に1回）と、オッズの動き（監視が3分ごとに保存。1分ごとに読み直す）
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
+// 考えられる展開（ルールで洗い出したもの。市場の確率と合成オッズはその時点のオッズで計算）
+let SC = null;
+fetch(RAW + "assist/scen-" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { SC = j; drawToday(); }).catch(() => {});
 let RES = {};
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
@@ -698,6 +703,32 @@ function startLine(x, c, ps, top) {
   const lab = st.n < 20 ? "" : st.ratio >= 1.5 ? "取りに行く" : st.ratio >= 1.15 ? "やや早い" : st.ratio <= 0.6 ? "取りに行かない" : st.ratio <= 0.85 ? "やや遅い" : "平均";
   return `<div class="stl">${top ? '<span class="sh">S本命</span>' : ""}<b>S ${st.ratio}倍</b>${lab ? `（${lab}）` : ""}　今日の${c}番車で ${b ? `${b[0]}走${b[1]}回・平均${Math.round(b[2] * 100)}%` : "記録なし"}　<span class="s">このレースでSを取る見込み${Math.round(ps * 100)}%</span></div>`;
 }
+function scenHtml(r) {
+  const x = SC && SC.races && SC.races[r.race_id];
+  if (!x) return "";
+  const mv = M && M.races && M.races[r.race_id];
+  const v = mv && mv.v ? mv.v : r.odds;
+  if (!v || !v.length) return "";
+  const n = r.n || r.entries.length, ix = permIndex(n);
+  const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0) || 1;
+  const rows = x.scen.map(sc => {
+    const [A1, B1, C1] = sc.f, sel = [];
+    for (const a of A1) for (const b of B1) for (const c of C1) if (a !== b && b !== c && a !== c && (`${a}-${b}-${c}` in ix)) sel.push(ix[`${a}-${b}-${c}`]);
+    const pr = sel.reduce((t, i) => t + inv[i], 0) / S, syn = sel.reduce((t, i) => t + inv[i], 0);
+    return {...sc, pts: sel.length, pr, syn: syn ? 1 / syn : 0};
+  });
+  const byS = [...rows].sort((a, b) => b.s - a.s), byP = [...rows].sort((a, b) => b.pr - a.pr), half = rows.length / 2;
+  for (const r2 of rows) {
+    const rs = byS.indexOf(r2), rp = byP.indexOf(r2);
+    r2.flag = rs <= 1 && rp >= half ? "材料◎・市場△" : rs >= half && rp <= 1 ? "材料△・市場◎" : "";
+  }
+  const fm = f => f.map(a => a.join(",")).join("→");
+  const tr = byS.map(q => `<tr class="${q.flag.startsWith("材料◎") ? "good" : q.flag ? "bad" : ""}"><td><b>${esc(q.t)}</b>${q.flag ? `<span class="fg">${q.flag}</span>` : ""}<div class="s">${esc(fm(q.f))}（${q.pts}点）　${esc(q.m)}</div></td>
+    <td>${(q.pr * 100).toFixed(1)}%</td><td>${q.syn ? q.syn.toFixed(1) : "-"}倍</td><td>${q.s > 0 ? "+" : ""}${q.s}</td></tr>`).join("");
+  return `<details class="bp"><summary>考えられる展開（${rows.length}通り）</summary>
+    <table class="bt sc"><tr><th>展開・買い目・材料</th><th>市場</th><th>合成</th><th>材料点</th></tr>${tr}</table>
+    <div class="s">並びから機械的に洗い出した展開です（材料点の高い順）。市場＝その買い目に市場が付けている確率（${mv && mv.v ? mv.now_at + "時点" : "朝"}のオッズ）。材料点＝1着候補の調子の点数を中心にした目安。「材料◎・市場△」は材料の割に市場が低く見ている展開。展開どうしで重なる目があるので市場の%は足しても100%になりません。</div></details>`;
+}
 function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
@@ -710,7 +741,7 @@ function raceView(r) {
   const mae = `<div class="mae"><b>並び予想（S力順）</b>　<span class="s">← 前</span>　` +
     lp.map(([l, v], i) => `<span class="lr${i ? "" : " top"}"><span class="lrn">${i + 1}</span>${l.length > 1 ? l.join("-") : l[0] + "（単）"} <small>${Math.round(v * 100)}%</small></span>`).join("") +
     `<div class="s">ラインごとに、選手のS力と今日の車番から出したSを取る見込みを足して順位にしたもの。1位が前受け、以下その順に並ぶ想定。過去の検証で前受けラインの的中はS級61%・A級69%（2位以下の順番は未検証）</div></div>`;
-  return resultHtml(r, ent) + movesHtml(r, ent) + betPanel(r) + mae + lines.map(l => `<div class="ln"><div class="lt"><span class="lrb">S力${lrank.get(l.join("-"))}位</span>${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
+  return resultHtml(r, ent) + movesHtml(r, ent) + betPanel(r) + mae + scenHtml(r) + lines.map(l => `<div class="ln"><div class="lt"><span class="lrb">S力${lrank.get(l.join("-"))}位</span>${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span> ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}<span class="open-i">›</span></span></div>
       ${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}</div><div class="hide kbox">${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;

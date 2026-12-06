@@ -452,6 +452,8 @@ def main(argv=None):
                     from ai.assist import build_pairs
                     build_pairs(a.data, d, list(R.values()))
                     print(now_jst().strftime("%H:%M"), "連係・対戦の実績を保存", flush=True)
+                    from ai.scenarios import build_file
+                    print(now_jst().strftime("%H:%M"), "考えられる展開を保存", build_file(a.data, d.isoformat()), "レース", flush=True)
                 except Exception as e:
                     print("  ! 連係・対戦の実績の作成に失敗", e, flush=True)
             threading.Thread(target=_pairs, daemon=True).start()
