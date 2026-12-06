@@ -70,6 +70,9 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .cls.SS{background:var(--gold);color:#000}
 .cp{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px 1px 7px;color:#fff;background:#888}
 .cp.up{background:var(--bad)}.cp.dn{background:#3f6fb5}
+.fbox{margin:4px 0}.fb{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}.fl1{width:30px;font-weight:700}
+.track{position:relative;flex:0 0 110px;height:8px;background:var(--line);border-radius:4px}.mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
+.fill{position:absolute;top:0;bottom:0;border-radius:4px}.fill.pos{background:var(--bad)}.fill.neg{background:#3f6fb5}
 .chev{width:22px;height:22px;flex:0 0 auto;color:var(--sub);transition:transform .2s}.kc.open .chev{transform:rotate(180deg)}
 .stk{display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--soft);margin-top:8px}
 .stk i{display:block;height:100%}.stk i+i{box-shadow:-1px 0 0 var(--card)}
@@ -178,10 +181,26 @@ function stack(o, defs, thin) {
   if (thin) return bar;
   return bar + `<div class="lg">${rows.sort((a, b) => b[1] - a[1]).map(([k, v, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(k)}<b>${v}</b></span>`).join("")}</div>`;
 }
+// 調子の中身：3つの物差し（結果・上り・映像）の棒と、直近5走（人気→着順・3着内の見込み・上り順位）
+function formBox(x) {
+  const c = x.cond;
+  if (!c || !c.parts || c.score === null || c.score === undefined) return "";
+  const bar = (label, v, scale, note) => {
+    const w = Math.min(50, Math.abs(v || 0) / scale * 50);
+    return `<div class="fb"><span class="fl1">${label}</span><span class="track"><span class="mid"></span><span class="fill ${v >= 0 ? "pos" : "neg"}" style="${v >= 0 ? "left:50%" : "right:50%"};width:${w}%"></span></span><span class="s">${note}</span></div>`;
+  };
+  const p = c.parts;
+  const runs = (c.runs || []).map(r => `<tr><td>${esc(String(r.date).slice(5))}</td><td>${esc(r.venue)}${r.race_no}R</td><td>${r.pop ?? "-"}番人気</td><td><b>${r.rank > 8 ? "失" : r.rank + "着"}</b></td><td>${Math.round((r.p3 || 0) * 100)}%</td><td>${r.lap_rk ? r.lap_rk + "位" : "-"}</td></tr>`).join("");
+  return `<div class="fbox"><div class="s">点数 ${c.score}（0.8以上↑↑・0.3以上↑・−0.3以下↓・−0.8以下↓↓）</div>
+    ${bar("結果", p["結果"], 0.4, "見込み以上に3着内に来たか")}
+    ${bar("上り", p["上り"], 2, "上り順位が普段（10走平均）より良いか")}
+    ${bar("映像", p["映像"], 1.5, "伸び・余力・千切れ・横")}
+    <table class="bt"><tr><th>日付</th><th>レース</th><th>人気</th><th>着</th><th>3着内の見込み</th><th>上り</th></tr>${runs}</table></div>`;
+}
 function condPill(x) {
   const m = x && x.cond && x.cond.mark;
   if (!m || m === "—") return "";
-  return `<span class="cp ${m === "↑" ? "up" : m === "↓" ? "dn" : ""}">調子 ${m}</span>`;
+  return `<span class="cp ${m.startsWith("↑") ? "up" : m.startsWith("↓") ? "dn" : ""}">調子 ${m}</span>`;
 }
 // 数字のタイル（ラベル・値・メーター・説明）。few = 回数が少なく偶然の幅が大きい
 function tile(label, v, unit, ratio, sub, n) {
@@ -267,7 +286,8 @@ function detail(x, bare) {
   const recs = x.recent || [];
   const cw = x.cond && x.cond.mark !== "—" ? `<ul class="why">${(x.cond.why || []).map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : "";
   return `<div class="kd${bare ? " bare" : ""}">
-    ${cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近3走をそれより前と比べて</span></h4>${cw}</div>` : ""}
+    ${x.cond && x.cond.parts ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近5走・新しい走ほど重く</span></h4>${formBox(x)}${cw}</div>`
+      : cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}</h4>${cw}</div>` : ""}
     <div class="sec"><h4>取った戦法<span>${x.n}走</span></h4>${stack(x.tactic, TAC)}</div>
     <div class="sec"><h4>ラインでの立場</h4>${stack(x.role, ROLE)}</div>
     <div class="sec"><h4>仕掛けた場所</h4>${phases(x)}</div>
@@ -298,7 +318,7 @@ function score(k, x) {
   if (k === "maku") return ((t["捲り"] || 0) + (t["巻き返し"] || 0)) / x.n;
   if (k === "block") return b.block_try ? b.block_ok / b.block_try + b.block_try / 100 : -1;
   if (k === "tai") return bl.n ? bl.held / bl.n + bl.n / 100 : -1;
-  if (k === "cond") return x.cond && x.cond.mark !== "—" ? ({"↑": 2, "→": 1, "↓": 0}[x.cond.mark] + x.n / 1000) : -1;
+  if (k === "cond") return x.cond && x.cond.score !== null && x.cond.score !== undefined ? x.cond.score + 10 : -1;
   if (k === "lap") return x.lap_rk_avg ? 100 - x.lap_rk_avg + x.lap_n / 1000 : -1;
   if (k === "naka") return nk.try ? nk.ok / nk.try + nk.try / 100 : -1;
   return x.n;
@@ -334,7 +354,7 @@ function rankBadge(r, c) {
 function condBadge(x) {
   const m = x && x.cond && x.cond.mark;
   if (!m || m === "—") return "";
-  return `<span class="cb ${m === "↑" ? "up" : m === "↓" ? "dn" : "fl"}">${m}</span>`;
+  return `<span class="cb ${m.startsWith("↑") ? "up" : m.startsWith("↓") ? "dn" : "fl"}">${m}</span>`;
 }
 function brief(x) {
   if (!x) return '<div class="s">カルテなし（直近の分析記録がない）</div>';
