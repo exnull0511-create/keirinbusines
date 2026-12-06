@@ -70,7 +70,8 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .cls.SS{background:var(--gold);color:#000}
 .cp{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:800;border-radius:99px;padding:1px 8px 1px 7px;color:#fff;background:#888}
 .cp.up{background:var(--bad)}.cp.dn{background:#3f6fb5}
-.lb{font-size:13px;margin:4px 0}.lb div{margin:2px 0}
+.lb{font-size:13px;margin:4px 0}
+.stl{font-size:12px;margin:2px 0}.sh{display:inline-block;background:#2f6fb5;color:#fff;font-weight:800;border-radius:5px;padding:0 6px;margin-right:4px}.lb div{margin:2px 0}
 .fbox{margin:4px 0}.fb{display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0}.fl1{width:30px;font-weight:700}
 .track{position:relative;flex:0 0 110px;height:8px;background:var(--line);border-radius:4px}.mid{position:absolute;left:50%;top:-2px;bottom:-2px;width:1px;background:var(--sub)}
 .fill{position:absolute;top:0;bottom:0;border-radius:4px}.fill.pos{background:var(--bad)}.fill.neg{background:#3f6fb5}
@@ -211,7 +212,7 @@ function startBox(x) {
   return `<div class="sec"><h4>スタート<span>${S.n}走（2025年6月〜・全レース）</span></h4>
     <div class="lb"><b class="${S.ratio >= 1.5 ? "warn" : ""}">見込みの${S.ratio}倍：${lab}</b><div class="small">S ${S.s}回 ／ 同じ車番・同じ型（逃・両・追）・同じ頭数の選手の平均なら ${S.exp}回</div></div>
     <table class="bt"><tr><th>車番</th><th>走数</th><th>Sを取った</th><th>平均</th></tr>${rows}</table>
-    <div class="small">内枠ほどSを取りやすいので、車番ごとに平均と比べています。</div></div>`;
+    <div class="small">内枠ほどSを取りやすいので、車番ごとに平均と比べています。過去の検証（学習に使っていない2026年9〜11月の6,499レース）で、Sを取る選手の的中は車番だけ44%→この見込み込み54%。</div></div>`;
 }
 function leadBox(x) {
   const L = x.lead;
@@ -310,7 +311,7 @@ function quick(x, hk) {
   if (hk === "sen") add("sen", `先行・カマシ ${((x.tactic || {})["先行"] || 0) + ((x.tactic || {})["カマシ"] || 0)}/${x.n}走`);
   if (hk === "maku") add("maku", `捲り・巻き返し ${((x.tactic || {})["捲り"] || 0) + ((x.tactic || {})["巻き返し"] || 0)}/${x.n}走`);
   if (t && hk !== "sen" && hk !== "maku") add("", `主に${esc(t[0])}`);
-  if (x.start && x.start.n >= 20) add("start", `S力${x.start.ratio}倍`, x.start.ratio >= 1.5 ? "g" : x.start.ratio <= 0.6 ? "b" : "");
+  if (hk !== "race" && x.start && x.start.n >= 20) add("start", `S力${x.start.ratio}倍`, x.start.ratio >= 1.5 ? "g" : x.start.ratio <= 0.6 ? "b" : "");
   if (x.lap_rk_avg) add("lap", `上り平均${x.lap_rk_avg}位`, x.lap_rk_avg <= 3 ? "g" : "");
   if (bl.n) add("tai", `横の耐久 ${bl.held}/${bl.n}`, bl.held === bl.n && bl.n >= 2 ? "g" : bl.off ? "b" : "");
   if (b.block_try) add("block", `ブロック ${b.block_ok}/${b.block_try}`);
@@ -398,7 +399,7 @@ function condBadge(x) {
 }
 function brief(x) {
   if (!x) return '<div class="s">カルテなし（直近の分析記録がない）</div>';
-  return stack(x.tactic, TAC, true) + quick(x, null);
+  return stack(x.tactic, TAC, true) + quick(x, "race");
 }
 // 終わったかどうかは締切の5分後を過ぎたかで判断（出走表のデータは朝に取ったきりで「終了」が更新されないため）
 const nowHM = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(11, 16);
@@ -666,14 +667,43 @@ function resultHtml(r, ent) {
   const pay = x.refund.map(p => `${esc(p.bet)} ${esc(p.combo)} <b>${Number(p.payout || 0).toLocaleString()}円</b>${p.pop ? `（${p.pop}番人気）` : ""}`).join("　");
   return `<div class="res"><div class="s">結果</div>${top}<div class="s">${rest}</div><div>${pay}</div></div>`;
 }
+// スタート：今日の車番での見込み（その車番の平均 × 選手のS力）をレース内で比べ、一番高い選手に「S本命」を付ける
+// 過去の検証（2026年9〜11月、学習に使っていない6,499レース）で、Sを取る選手の的中は 車番だけ44% → S力込み54%
+let CARAVG = null;
+function carAvg(c) {
+  if (!CARAVG) {
+    CARAVG = {};
+    for (const x of Object.values(D)) for (const [k, b] of Object.entries((x.start || {}).by || {})) { const a = CARAVG[k] = CARAVG[k] || [0, 0]; a[0] += b[2] * b[0]; a[1] += b[0]; }
+  }
+  const a = CARAVG[String(c)];
+  return a && a[1] ? a[0] / a[1] : 0.1;
+}
+function startOdds(r, ent) {
+  const p = {};
+  for (const e of r.entries) {
+    const x = D[e.name], st = x && x.start, b = st && st.by[String(e.car)];
+    p[e.car] = (b && b[0] >= 3 ? b[2] : carAvg(e.car)) * (st ? st.ratio : 1);
+  }
+  const S = Object.values(p).reduce((a, b) => a + b, 0) || 1;
+  for (const c in p) p[c] /= S;
+  return p;
+}
+function startLine(x, c, ps, top) {
+  const st = x && x.start;
+  if (!st) return "";
+  const b = st.by[String(c)];
+  const lab = st.n < 20 ? "" : st.ratio >= 1.5 ? "取りに行く" : st.ratio >= 1.15 ? "やや早い" : st.ratio <= 0.6 ? "取りに行かない" : st.ratio <= 0.85 ? "やや遅い" : "平均";
+  return `<div class="stl">${top ? '<span class="sh">S本命</span>' : ""}<b>S ${st.ratio}倍</b>${lab ? `（${lab}）` : ""}　今日の${c}番車で ${b ? `${b[0]}走${b[1]}回・平均${Math.round(b[2] * 100)}%` : "記録なし"}　<span class="s">このレースでSを取る見込み${Math.round(ps * 100)}%</span></div>`;
+}
 function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
+  const sp = startOdds(r, ent), stop = Object.keys(sp).reduce((a, b) => sp[a] >= sp[b] ? a : b);
   return resultHtml(r, ent) + movesHtml(r, ent) + betPanel(r) + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>${l.length > 1 ? lineHtml(l.map(c => [c, (ent[c] || {}).name, (ent[c] || {}).pref]), r.venue, null) : ""}${l.slice(1).map((b, i) => pairHtml(r, l[i], b)).join("")}` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span> ${condBadge(x)}${rankBadge(r, c)} <span class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</span></span><span class="s">${esc(e.mark || "")}<span class="open-i">›</span></span></div>
-      ${brief(x)}</div><div class="hide kbox">${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+      ${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}</div><div class="hide kbox">${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("");
 }
 // 画面は1分ごと（オッズの動き・結果の更新）に描き直すので、入力中の買い目・開いた欄・開いた選手のカルテを残す
