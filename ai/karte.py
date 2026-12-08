@@ -134,7 +134,9 @@ def form_history(data, names, since="2026-06-01"):
     """調子用：全レース（映像の有無に関係なく）から、選手ごとの1走ずつの記録を作る（新しい順）。
     市場の見込み（確定の3連単オッズから出した1着・3着内の確率）と比べて、見込み以上に走れたかを測る。"""
     import itertools
+    import statistics
     hist = collections.defaultdict(list)
+    laps_all = collections.defaultdict(list)   # (場, 級) -> 全選手の上りタイム（場ごとの平均を出すため）
     for f in sorted(glob.glob(str(data / "races" / "*" / "*.jsonl.gz"))):
         if Path(f).name[:10] < since:
             continue
@@ -142,9 +144,15 @@ def form_history(data, names, since="2026-06-01"):
             r = json.loads(l)
             if not r.get("result"):
                 continue
+            cls = "S" if any(str(e.get("class", "")).startswith("S") for e in r["entries"]) else "A"
+            for y in r["result"]:
+                if isinstance(y.get("last_lap"), (int, float)) and 8 < y["last_lap"] < 16:
+                    laps_all[(r["venue"], cls)].append(y["last_lap"])
             ent = {e["car"]: e["name"] for e in r["entries"] if e["name"] in names}
             if not ent:
                 continue
+            sc = [e.get("score") for e in r["entries"] if isinstance(e.get("score"), (int, float))]
+            field = round(sum(sc) / len(sc), 1) if sc else None   # 相手の強さ：出走メンバーの平均得点
             t = (r.get("odds") or {}).get("3連単") or {}
             n, v = t.get("n"), t.get("v")
             p1, p3 = {}, {}
@@ -165,8 +173,14 @@ def form_history(data, names, since="2026-06-01"):
                 hist[nm].append({"date": r["date"], "venue": r["venue"], "race_no": r["race_no"], "race_type": r.get("race_type"),
                                  "pop": fav.index(c) + 1 if c in fav else None, "p1": round(p1.get(c, 0), 3), "p3": round(min(p3.get(c, 0), 1), 3),
                                  "rank": rank, "lap_rk": 1 + sum(x < lap[c] for x in lap.values()) if c in lap else None,
-                                 "sb": next((y.get("sb") for y in r["result"] if y["car"] == c), "")})
+                                 "sb": next((y.get("sb") for y in r["result"] if y["car"] == c), ""),
+                                 "lap": lap.get(c), "key": (r["venue"], cls), "field": field})
+    # 上りタイムを、同じ場・同じ級の真ん中の値と比べる（＋なら速い。メンバーに関係なく脚の速さを比べられる）
+    med = {k: statistics.median(v) for k, v in laps_all.items() if len(v) >= 30}
     for nm in hist:
+        for x in hist[nm]:
+            k = x.pop("key")
+            x["lap_adv"] = round(med[k] - x["lap"], 2) if x.get("lap") and k in med and 8 < x["lap"] < 16 else None
         hist[nm].sort(key=lambda x: (x["date"], x["race_no"]), reverse=True)
     return hist
 
@@ -175,18 +189,22 @@ def form(fh, recent):
     """調子（綿密版）。fh = 全レースの記録（新しい順）、recent = 映像の記録（新しい順）。
     3つの物差しを、新しい走ほど重く（0.8倍ずつ軽く）見て足す：
       ① 結果：3着内に入ったか − 市場の見込み（3着内の確率）。見込み以上に走れていれば＋
-      ② 上り：レース内の上り順位を、その選手の直近10走の平均と比べる
+      ② 上り：上りタイムを同じ場・同じ級の真ん中の値と比べた速さ（秒）を、その選手の直近10走の平均と比べる（メンバーの強さに左右されない）
       ③ 映像：伸び・余力・千切れ・横の耐久（映像を分析したレースだけ）
-    戻り値 {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts": {...}, "why": [...], "runs": [直近5走]}"""
+    戻り値 {"mark": ↑↑/↑/→/↓/↓↓/—, "score", "parts": {...}, "speed"（普段の上りの速さ：場の平均より何秒速いか）, "why": [...],
+           "runs": [直近5走。field＝出走メンバーの平均得点（相手の強さ）]}"""
     runs = fh[:5]
     if len(runs) < 3:
         return {"mark": "—", "score": None, "parts": {}, "why": ["直近の記録が少ない"], "runs": runs}
     w = [0.8 ** i for i in range(len(runs))]
     W = sum(w)
     res = sum(wi * ((x["rank"] <= 3) - x["p3"]) for wi, x in zip(w, runs)) / W
-    laps10 = [x["lap_rk"] for x in fh[:10] if x.get("lap_rk")]
-    lr = [(wi, x["lap_rk"]) for wi, x in zip(w, runs[:3]) if x.get("lap_rk")]
-    lap = (sum(laps10) / len(laps10) - sum(wi * v for wi, v in lr) / sum(wi for wi, _ in lr)) if lr and len(laps10) >= 5 else 0.0
+    # 上り：同じ場・同じ級の真ん中の値より何秒速いか（lap_adv）。直近3走（新しいほど重く）を、その選手の直近10走の平均と比べる
+    adv10 = [x["lap_adv"] for x in fh[:10] if x.get("lap_adv") is not None]
+    lr = [(wi, x["lap_adv"]) for wi, x in zip(w, runs[:3]) if x.get("lap_adv") is not None]
+    now_adv = sum(wi * v for wi, v in lr) / sum(wi for wi, _ in lr) if lr else None
+    base_adv = sum(adv10) / len(adv10) if adv10 else None
+    lap = (now_adv - base_adv) if lr and len(adv10) >= 5 else 0.0
     vpt = []
     for x in recent[:3]:
         p = 0
@@ -196,22 +214,23 @@ def form(fh, recent):
         p -= 0.5 if x.get("blocked") in ("位置を下げた", "飛ばされた") else 0
         vpt.append(p)
     vid = sum(vpt) / len(vpt) if vpt else 0.0
-    lap = max(-2.0, min(2.0, lap))
-    score = 2.5 * res + 0.25 * lap + 0.5 * vid   # 結果を一番重く。上りは±2位までで打ち切り（1走の大きな上振れに引っ張られないように）
+    lap = max(-0.5, min(0.5, lap))
+    score = 2.5 * res + 1.2 * lap + 0.5 * vid   # 結果を一番重く。上りは±0.5秒で打ち切り（1走の大きな上振れに引っ張られないように）
     mark = "↑↑" if score >= 0.8 else "↑" if score >= 0.3 else "↓↓" if score <= -0.8 else "↓" if score <= -0.3 else "→"
     why = []
     top3 = sum(x["rank"] <= 3 for x in runs)
     exp3 = sum(x["p3"] for x in runs)
     why.append(f"直近{len(runs)}走で3着内{top3}回（市場の見込み{exp3:.1f}回）")
-    if lr and len(laps10) >= 5:
-        why.append(f"上り順位 直近{sum(v for _, v in lr) / len(lr):.1f}位（10走平均{sum(laps10) / len(laps10):.1f}位）")
+    if lr and len(adv10) >= 5:
+        why.append(f"上り 直近は場の平均より{now_adv:+.2f}秒（普段{base_adv:+.2f}秒）")
     nb = [x.get("nobi") for x in recent[:3] if x.get("nobi")]
     if nb:
         why.append("映像：" + "・".join(nb))
     if any(x.get("follow") == "千切れた" for x in recent[:3]):
         why.append("番手で千切れた")
     return {"mark": mark, "score": round(score, 2), "parts": {"結果": round(res, 2), "上り": round(lap, 2), "映像": round(vid, 2)},
-            "why": why, "runs": [{k: x.get(k) for k in ("date", "venue", "race_no", "pop", "rank", "lap_rk", "p3")} for x in runs]}
+            "speed": round(base_adv, 2) if base_adv is not None else None,
+            "why": why, "runs": [{k: x.get(k) for k in ("date", "venue", "race_no", "pop", "rank", "lap_rk", "p3", "lap", "lap_adv", "field")} for x in runs]}
 
 
 def condition(recent):

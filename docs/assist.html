@@ -189,6 +189,7 @@ function stack(o, defs, thin) {
   return bar + `<div class="lg">${rows.sort((a, b) => b[1] - a[1]).map(([k, v, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(k)}<b>${v}</b></span>`).join("")}</div>`;
 }
 // 調子の中身：3つの物差し（結果・上り・映像）の棒と、直近5走（人気→着順・3着内の見込み・上り順位）
+let CURFIELD = null;   // 今見ているレースの出走メンバーの平均得点（raceView が入れる）
 function formBox(x) {
   const c = x.cond;
   if (!c || !c.parts || c.score === null || c.score === undefined) return "";
@@ -197,12 +198,21 @@ function formBox(x) {
     return `<div class="fb"><span class="fl1">${label}</span><span class="track"><span class="mid"></span><span class="fill ${v >= 0 ? "pos" : "neg"}" style="${v >= 0 ? "left:50%" : "right:50%"};width:${w}%"></span></span><span class="s">${note}</span></div>`;
   };
   const p = c.parts;
-  const runs = (c.runs || []).map(r => `<tr><td>${esc(String(r.date).slice(5))}</td><td>${esc(r.venue)}${r.race_no}R</td><td>${r.pop ?? "-"}番人気</td><td><b>${r.rank > 8 ? "失" : r.rank + "着"}</b></td><td>${Math.round((r.p3 || 0) * 100)}%</td><td>${r.lap_rk ? r.lap_rk + "位" : "-"}</td></tr>`).join("");
+  // 相手の強さ：そのレースの出走メンバーの平均得点。今日のレースを見ているときは、今日のメンバーと比べて格上・同格・格下
+  const fl = f => {
+    if (f === null || f === undefined) return "-";
+    if (CURFIELD === null) return f.toFixed(1);
+    const d = f - CURFIELD;
+    return `${f.toFixed(1)}<br><span class="${d >= 2 ? "warn" : d <= -2 ? "s" : ""}">${d >= 2 ? "格上" : d <= -2 ? "格下" : "同格"}</span>`;
+  };
+  const runs = (c.runs || []).map(r => `<tr><td>${esc(String(r.date).slice(5))}</td><td>${esc(r.venue)}${r.race_no}R</td><td>${fl(r.field)}</td><td>${r.pop ?? "-"}人気</td><td><b>${r.rank > 8 ? "失" : r.rank + "着"}</b></td><td>${Math.round((r.p3 || 0) * 100)}%</td><td>${r.lap ? r.lap + (r.lap_adv !== null && r.lap_adv !== undefined ? `<br><span class="${r.lap_adv > 0 ? "warn" : "s"}">${r.lap_adv > 0 ? "+" : ""}${r.lap_adv}</span>` : "") : "-"}</td></tr>`).join("");
   return `<div class="fbox"><div class="s">点数 ${c.score}（0.8以上↑↑・0.3以上↑・−0.3以下↓・−0.8以下↓↓）</div>
     ${bar("結果", p["結果"], 0.4, "見込み以上に3着内に来たか")}
-    ${bar("上り", p["上り"], 2, "上り順位が普段（10走平均）より良いか")}
+    ${bar("上り", p["上り"], 0.5, "上りが普段（10走平均）より速いか（場の平均と比べた秒）")}
     ${bar("映像", p["映像"], 1.5, "伸び・余力・千切れ・横")}
-    <table class="bt"><tr><th>日付</th><th>レース</th><th>人気</th><th>着</th><th>3着内の見込み</th><th>上り</th></tr>${runs}</table></div>`;
+    ${c.speed !== null && c.speed !== undefined ? `<div class="s">普段の上り：同じ場・同じ級の平均より <b>${c.speed > 0 ? "+" : ""}${c.speed}秒</b>（＋が速い。メンバーの強さに左右されない脚の速さ）</div>` : ""}
+    <table class="bt"><tr><th>日付</th><th>レース</th><th>相手${CURFIELD !== null ? "（今日" + CURFIELD.toFixed(1) + "）" : ""}</th><th>人気</th><th>着</th><th>3着内<br>見込み</th><th>上り<br>（差）</th></tr>${runs}</table>
+    <div class="s">相手＝出走メンバーの平均得点。今日のメンバーより2点以上高ければ格上、低ければ格下。上りの差＝同じ場・同じ級の平均より何秒速いか。</div></div>`;
 }
 // 先頭（ラインの先頭・自力の単騎）のときの戦法。映像を分析したレースだけ。前受けは公式のS（スタート）で判定し、突っ張ったかは映像で判定
 // スタート：車番で取りやすさが違うので、引いた車番・型・頭数ごとの平均から見込みを出して実際のS回数と比べる
@@ -370,6 +380,7 @@ function score(k, x) {
   return x.n;
 }
 function draw() {
+  CURFIELD = null;
   const q = document.getElementById("q").value.trim(), k = SORTK;
   document.getElementById("qx").classList.toggle("hide", !q);
   document.getElementById("sorts").innerHTML = SORTS.map(([v, lb]) => `<button type="button" class="${v === k ? "on" : ""}" onclick="SORTK='${v}';SHOWN=40;draw()">${lb}</button>`).join("");
@@ -731,6 +742,7 @@ function scenHtml(r) {
 }
 function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
+  { const sc = r.entries.map(e => e.score).filter(v => typeof v === "number"); CURFIELD = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null; }
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
   const sp = startOdds(r, ent), stop = Object.keys(sp).reduce((a, b) => sp[a] >= sp[b] ? a : b);
