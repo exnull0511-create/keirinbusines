@@ -210,6 +210,12 @@ def form(fh, recent):
         p = 0
         p += {"鋭く伸びた": 1, "伸びた": 0.5, "失速した": -1}.get(x.get("nobi"), 0)
         p += {"余裕あり": 0.5, "一杯": -0.5}.get(x.get("reserve"), 0)
+        # Shotaさんが映像で見ている所：先行の末脚・仕掛けの加速・届き方・ブロックを乗り越えたか・着順と比べた内容
+        p += {"最後まで踏み切った": 0.5, "ゴール前でタレた": -0.25, "早めに失速した": -0.75}.get(x.get("sue"), 0)
+        p += {"一気に加速した": 0.5, "加速しなかった": -0.5}.get(x.get("kasoku"), 0)
+        p += {"先頭まで届いた": 0.25, "届かなかった": -0.25}.get(x.get("todoki"), 0)
+        p += 0.5 if x.get("blocked") == "乗り越えた" else 0
+        p += {"着順以上の内容": 0.75, "着順ほどの内容ではない": -0.75}.get(x.get("naiyou"), 0)
         p -= 1 if x.get("follow") == "千切れた" else 0
         p -= 0.5 if x.get("blocked") in ("位置を下げた", "飛ばされた") else 0
         vpt.append(p)
@@ -226,6 +232,9 @@ def form(fh, recent):
     nb = [x.get("nobi") for x in recent[:3] if x.get("nobi")]
     if nb:
         why.append("映像：" + "・".join(nb))
+    ny = [x.get("naiyou") for x in recent[:3] if x.get("naiyou") and x["naiyou"] != "着順どおり"]
+    if ny:
+        why.append("内容：" + "・".join(n.replace("の内容", "").replace("ほどの内容ではない", "ほどではない") for n in ny))
     if any(x.get("follow") == "千切れた" for x in recent[:3]):
         why.append("番手で千切れた")
     return {"mark": mark, "score": round(score, 2), "parts": {"結果": round(res, 2), "上り": round(lap, 2), "映像": round(vid, 2)},
@@ -320,8 +329,9 @@ def main(argv=None):
                                          "tactic": collections.Counter(), "where": collections.Counter(), "pos": [],
                                          "role": collections.Counter(),
                                          "bante": {"n": 0, "follow": collections.Counter(), "block_try": 0, "block_ok": 0, "makuri": 0},
-                                         "blocked": {"n": 0, "held": 0, "down": 0, "off": 0},
+                                         "blocked": {"n": 0, "over": 0, "held": 0, "down": 0, "off": 0},
                                          "nakawari": {"try": 0, "ok": 0}, "tobi": {"try": 0, "ok": 0}, "tobi_def": {"n": 0, "kept": 0},
+                                         "naiyou": collections.Counter(), "sue": collections.Counter(), "kasoku": collections.Counter(), "todoki": collections.Counter(),
                                          "recent": [], "laps": []})
             k["n"] += 1
             if v["car"] in lap_rk:
@@ -345,7 +355,10 @@ def main(argv=None):
             bl = v.get("blocked")
             if bl and bl != "されなかった":
                 k["blocked"]["n"] += 1
-                k["blocked"][{"耐えた": "held", "位置を下げた": "down", "飛ばされた": "off"}[bl]] += 1
+                k["blocked"][{"乗り越えた": "over", "耐えた": "held", "位置を下げた": "down", "飛ばされた": "off"}[bl]] += 1
+            for kk in ("naiyou", "sue", "kasoku", "todoki"):
+                if v.get(kk) and v[kk] != "該当なし":
+                    k[kk][v[kk]] += 1
             if v.get("tobi") in ("飛びついて番手を奪った", "飛びついたが奪えず"):
                 k["tobi"]["try"] += 1
                 k["tobi"]["ok"] += v["tobi"] == "飛びついて番手を奪った"
@@ -366,6 +379,7 @@ def main(argv=None):
                                     "car": v["car"], "note": (v.get("evidence") or "")[:120],
                                     "follow": v.get("follow"), "blocked": v.get("blocked"),
                                     "nobi": v.get("nobi"), "reserve": v.get("reserve"), "tobi": v.get("tobi"), "tobi_def": v.get("tobi_def"),
+                                    "sue": v.get("sue"), "kasoku": v.get("kasoku"), "todoki": v.get("todoki"), "luck": v.get("luck"), "naiyou": v.get("naiyou"),
                                     "video": x.get("video_url")})
     FH = form_history(a.data, set(K))
     LEAD = lead_stats(vids, races)
@@ -382,6 +396,7 @@ def main(argv=None):
                      "lap_rk_avg": round(sum(k["laps"]) / len(k["laps"]), 1) if k["laps"] else None,
                      "lap_top3": sum(x <= 3 for x in k["laps"]), "lap_n": len(k["laps"]),
                      "blocked": k["blocked"], "cond": k["cond"], "nakawari": k["nakawari"], "tobi": k["tobi"], "tobi_def": k["tobi_def"], "recent": k["recent"],
+                     **{kk: dict(k[kk]) for kk in ("naiyou", "sue", "kasoku", "todoki")},
                      "lead": LEAD.get(name), "start": START.get(name)}
     res = {"updated_at": datetime.now(JST).isoformat(timespec="minutes"), "races": len(races), "riders": out}
     (a.data / "karte").mkdir(parents=True, exist_ok=True)

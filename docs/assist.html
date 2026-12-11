@@ -170,8 +170,10 @@ const TAC = [["先行", "#d0573a"], ["カマシ", "#e8954a"], ["捲り", "#2f7fc
 const TACC = Object.fromEntries(TAC);
 const ROLE = [["先頭", "#2f6f4f"], ["番手", "#5f9a7c"], ["3番手以降", "#9dbfad"], ["単騎", "#c9a227"]];
 const PHASE = [["打鐘前", "打鐘前"], ["打鐘", "打鐘"], ["最終ホーム", "ホーム"], ["最終1〜2角", "1〜2角"], ["最終バック", "バック"], ["最終3〜4角", "3〜4角"], ["直線", "直線"]];
-const GOOD = new Set(["しっかり付いた", "耐えた", "伸びた", "鋭く伸びた", "余裕あり", "奪えた", "守った"]);
-const BAD = new Set(["千切れた", "離れた", "位置を下げた", "飛ばされた", "失速した", "一杯", "奪われた"]);
+const GOOD = new Set(["しっかり付いた", "耐えた", "乗り越えた", "伸びた", "鋭く伸びた", "余裕あり", "奪えた", "守った",
+  "最後まで踏み切った", "一気に加速した", "先頭まで届いた", "不利だった", "着順以上の内容"]);
+const BAD = new Set(["千切れた", "離れた", "位置を下げた", "飛ばされた", "失速した", "一杯", "奪われた",
+  "早めに失速した", "ゴール前でタレた", "加速しなかった", "届かなかった", "恵まれた", "着順ほどの内容ではない"]);
 const SORTS = [["n", "分析数"], ["cond", "調子"], ["start", "スタートが早い"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
   ["block", "番手ブロック"], ["tai", "横の耐久"], ["naka", "中割り"]];
 let SORTK = "n", SHOWN = 40;
@@ -267,7 +269,8 @@ function tiles(x) {
   const out = [], none = [];
   if (x.lap_rk_avg) out.push(tile("上りの速さ（レース内）", "平均" + x.lap_rk_avg, "位", x.lap_n ? x.lap_top3 / x.lap_n : null, `3位以内 ${x.lap_top3}/${x.lap_n}走`, x.lap_n));
   else none.push("上り");
-  if (bl.n) out.push(tile("横に来られた時", Math.round(bl.held / bl.n * 100), "%耐えた", bl.held / bl.n, `耐${bl.held}・下げ${bl.down}・飛ばされ${bl.off}`, bl.n));
+  if (bl.n) { const ok = (bl.held || 0) + (bl.over || 0);
+    out.push(tile("横に来られた時", Math.round(ok / bl.n * 100), "%耐えた", ok / bl.n, `${bl.over ? `乗り越え${bl.over}・` : ""}耐${bl.held}・下げ${bl.down}・飛ばされ${bl.off}`, bl.n)); }
   else none.push("横の耐久");
   if (b.n) {
     out.push(tile(`番手のとき（${b.n}回）`, folN ? Math.round(good / folN * 100) : "—", folN ? "%付けた" : "", folN ? good / folN : null,
@@ -278,6 +281,17 @@ function tiles(x) {
   if (tb.try || td.n) out.push(tile("飛びつき", tb.try ? `${tb.ok}/${tb.try}` : "—", "", tb.try ? tb.ok / tb.try : null,
     `奪えた／飛びついた${td.n ? `・飛びつかれ守った${td.kept}/${td.n}` : ""}`, tb.try || td.n));
   else none.push("飛びつき");
+  // Shotaさんが映像で見ている所（12/12から記録）：着順と比べた内容・先行の末脚・仕掛けの加速・届き方
+  const ny = x.naiyou || {}, su = x.sue || {}, ka = x.kasoku || {}, to = x.todoki || {};
+  const nN = sumv(ny), sN = sumv(su), kN = sumv(ka), tN = sumv(to);
+  if (nN) out.push(tile("着順と比べた内容", `${ny["着順以上の内容"] || 0}/${nN}`, "", (ny["着順以上の内容"] || 0) / nN,
+    `着順以上${ny["着順以上の内容"] || 0}・着順ほどでない${ny["着順ほどの内容ではない"] || 0}`, nN));
+  if (sN) out.push(tile("先行の末脚", `${su["最後まで踏み切った"] || 0}/${sN}`, "", (su["最後まで踏み切った"] || 0) / sN,
+    `踏み切った${su["最後まで踏み切った"] || 0}・タレ${su["ゴール前でタレた"] || 0}・失速${su["早めに失速した"] || 0}`, sN));
+  if (kN) out.push(tile("仕掛けの加速", `${ka["一気に加速した"] || 0}/${kN}`, "", (ka["一気に加速した"] || 0) / kN,
+    `一気${ka["一気に加速した"] || 0}・じわじわ${ka["じわじわ"] || 0}・加速せず${ka["加速しなかった"] || 0}`, kN));
+  if (tN) out.push(tile("仕掛けて届いた", `${to["先頭まで届いた"] || 0}/${tN}`, "", (to["先頭まで届いた"] || 0) / tN,
+    `届いた${to["先頭まで届いた"] || 0}・届きかけ${to["届きかけた"] || 0}・届かず${to["届かなかった"] || 0}`, tN));
   return `<div class="tl">${out.join("")}</div>` + (none.length ? `<div class="none">記録なし：${none.join("・")}</div>` : "");
 }
 // 仕掛けた場所を、レースの流れ（打鐘前→直線）に沿った濃淡で
@@ -310,7 +324,9 @@ function recentRow(r) {
   if (r.where && r.where !== "仕掛けず") tags.push(`<span class="t">${esc(r.where)}から${r.pos ? `・${r.pos}番手` : ""}</span>`);
   if (r.lap) tags.push(`<span class="t${r.lap_rk && r.lap_rk <= 3 ? " g" : ""}">上り${r.lap}${r.lap_rk ? `（${r.lap_rk}位）` : ""}</span>`);
   for (const [k, v] of [["", r.follow], ["横：", r.blocked !== "されなかった" ? r.blocked : null], ["", r.tobi !== "しなかった" ? r.tobi : null],
-    ["", r.tobi_def !== "されなかった" ? r.tobi_def : null], ["直線：", r.nobi], ["余力：", r.reserve]])
+    ["", r.tobi_def !== "されなかった" ? r.tobi_def : null], ["直線：", r.nobi], ["余力：", r.reserve],
+    ["末脚：", r.sue !== "該当なし" ? r.sue : null], ["加速：", r.kasoku !== "該当なし" ? r.kasoku : null], ["", r.todoki !== "該当なし" ? r.todoki : null],
+    ["展開：", r.luck !== "普通" ? r.luck : null], ["", r.naiyou !== "着順どおり" ? r.naiyou : null]])
     if (v) tags.push(`<span class="t ${tone(v)}">${k}${esc(v)}</span>`);
   return `<div class="rc"><div class="rb ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(r.rank || "—") : rk}<small>着</small></div>
     <div class="rm"><div class="rh"><b>${esc(r.date.slice(5).replace("-", "/"))} ${esc(r.venue)}${r.race_no}R</b><span class="s">${esc(r.race_type || "")}</span></div>
