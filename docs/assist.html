@@ -427,9 +427,6 @@ const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 let D = {}, T = null, A = null, M = null;
 // 連係・対戦の実績（朝に1回）と、オッズの動き（監視が3分ごとに保存。1分ごとに読み直す）
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
-// 考えられる展開（ルールで洗い出したもの。市場の確率と合成オッズはその時点のオッズで計算）
-let SC = null;
-fetch(RAW + "assist/scen-" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { SC = j; drawToday(); }).catch(() => {});
 let RES = {};
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
@@ -743,32 +740,6 @@ function startLine(x, c, ps, top) {
   const b = st.by[String(c)];
   const lab = st.n < 20 ? "" : st.ratio >= 1.5 ? "取りに行く" : st.ratio >= 1.15 ? "やや早い" : st.ratio <= 0.6 ? "取りに行かない" : st.ratio <= 0.85 ? "やや遅い" : "平均";
   return `<div class="stl">${top ? '<span class="sh">S本命</span>' : ""}<b>S ${st.ratio}倍</b>${lab ? `（${lab}）` : ""}　今日の${c}番車で ${b ? `${b[0]}走${b[1]}回・平均${Math.round(b[2] * 100)}%` : "記録なし"}　<span class="s">このレースでSを取る見込み${Math.round(ps * 100)}%</span></div>`;
-}
-function scenHtml(r) {
-  const x = SC && SC.races && SC.races[r.race_id];
-  if (!x) return "";
-  const mv = M && M.races && M.races[r.race_id];
-  const v = mv && mv.v ? mv.v : r.odds;
-  if (!v || !v.length) return "";
-  const n = r.n || r.entries.length, ix = permIndex(n);
-  const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0) || 1;
-  const rows = x.scen.map(sc => {
-    const [A1, B1, C1] = sc.f, sel = [];
-    for (const a of A1) for (const b of B1) for (const c of C1) if (a !== b && b !== c && a !== c && (`${a}-${b}-${c}` in ix)) sel.push(ix[`${a}-${b}-${c}`]);
-    const pr = sel.reduce((t, i) => t + inv[i], 0) / S, syn = sel.reduce((t, i) => t + inv[i], 0);
-    return {...sc, pts: sel.length, pr, syn: syn ? 1 / syn : 0};
-  });
-  const byS = [...rows].sort((a, b) => b.s - a.s), byP = [...rows].sort((a, b) => b.pr - a.pr), half = rows.length / 2;
-  for (const r2 of rows) {
-    const rs = byS.indexOf(r2), rp = byP.indexOf(r2);
-    r2.flag = rs <= 1 && rp >= half ? "材料◎・市場△" : rs >= half && rp <= 1 ? "材料△・市場◎" : "";
-  }
-  const fm = f => f.map(a => a.join(",")).join("→");
-  const tr = byS.map(q => `<tr class="${q.flag.startsWith("材料◎") ? "good" : q.flag ? "bad" : ""}"><td><b>${esc(q.t)}</b>${q.flag ? `<span class="fg">${q.flag}</span>` : ""}<div class="s">${esc(fm(q.f))}（${q.pts}点）　${esc(q.m)}</div></td>
-    <td>${(q.pr * 100).toFixed(1)}%</td><td>${q.syn ? q.syn.toFixed(1) : "-"}倍</td><td>${q.s > 0 ? "+" : ""}${q.s}</td></tr>`).join("");
-  return `<details class="bp"><summary>考えられる展開（${rows.length}通り）</summary>
-    <table class="bt sc"><tr><th>展開・買い目・材料</th><th>市場</th><th>合成</th><th>材料点</th></tr>${tr}</table>
-    <div class="s">並びから機械的に洗い出した展開です（材料点の高い順）。市場＝その買い目に市場が付けている確率（${mv && mv.v ? mv.now_at + "時点" : "朝"}のオッズ）。材料点＝1着候補の調子の点数を中心にした目安。「材料◎・市場△」は材料の割に市場が低く見ている展開。展開どうしで重なる目があるので市場の%は足しても100%になりません。</div></details>`;
 }
 // 今節（同じ開催の前日まで）のレース。朝に作る assist/日付.json の meet。映像を分析済みなら、そのレースの映像の記録も添える
 const KIM = {逃: "逃げ", 捲: "捲り", 差: "差し", マ: "マーク"};
