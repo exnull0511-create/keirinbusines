@@ -9,8 +9,12 @@
 2. 連係・対戦の実績（build_pairs）：当日の出走表と、2024-01 以降の過去のレースから assist/YYYY-MM-DD.json を作る。
    {"date", "races": {race_id: {
       "pairs": [{"a", "b", "n", "onetwo", "both3", "b_ahead", "a_win", "chigire", "vid"}],   ライン内で前後に並ぶ2人（a が前）。過去に同じ並びで走った回数と結果
-      "h2h": {車番: [{"vs", "n", "w", "l"}]}}}}                                                  同じレースを走った相手との先着・後着
-   オッズ監視が朝に出走表を保存したあと作る（背景で動く）。
+      "h2h": {車番: [{"vs", "n", "w", "l"}]}}},                                                  同じレースを走った相手との先着・後着
+    "meet": {選手名: [{"date", "day", "race_no", "race_type", "car", "rank", "kim", "sb", "lap", "lap_rk",
+                       "role"（先頭/番手/3番手/単騎）, "line"（同じラインの車番、前から）, "tactic", "reason"（短評）, "rid"}]},
+    "meet_summary": {race_id: レース全体の短評（最初の600文字）}}
+       今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
+   オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
   手元で試す: python -m ai.assist pairs --data DIR --date 2026-12-03
 """
 import argparse
@@ -64,6 +68,47 @@ def _rank(x):
         return int(x)
     except Exception:
         return 99
+
+
+def build_meet(data, d, todays):
+    """今節（同じ開催の初日〜前日）に各選手が走ったレースの中身。開催は race_id の先頭10桁（場＋初日）で見分ける"""
+    data = Path(data)
+    meets = {r["race_id"][:10] for r in todays}
+    names = {e["name"] for r in todays for e in r.get("entries", [])}
+    first = min((Date.fromisoformat(f"{m[2:6]}-{m[6:8]}-{m[8:10]}") for m in meets), default=d)
+    out = collections.defaultdict(list)
+    summ = {}
+    for f in sorted((data / "races").glob("*/*.jsonl.gz")):
+        if not (first.isoformat() <= f.name[:10] < d.isoformat()):
+            continue
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            r = json.loads(line)
+            if r["race_id"][:10] not in meets or not r.get("result"):
+                continue
+            ent = {e["car"]: e for e in r.get("entries", [])}
+            ln = (r.get("line") or {}).get("lines") or []
+            tac = (r.get("line") or {}).get("tactics") or {}
+            laps = sorted(y["last_lap"] for y in r["result"] if isinstance(y.get("last_lap"), (int, float)))
+            sm = ((r.get("review") or {}).get("summary") or "")[:600]
+            if sm:
+                summ[r["race_id"]] = sm
+            for y in r["result"]:
+                e = ent.get(y.get("car"))
+                if not e or e["name"] not in names:
+                    continue
+                c = y["car"]
+                L = next((l for l in ln if c in l), [c])
+                j = L.index(c)
+                role = "単騎" if len(L) == 1 else ["先頭", "番手", "3番手"][min(j, 2)]
+                lap = y.get("last_lap")
+                out[e["name"]].append({
+                    "date": r["date"], "day": int(r["race_id"][10:12]), "race_no": r.get("race_no"), "race_type": r.get("race_type", ""),
+                    "car": c, "rank": y.get("rank"), "kim": y.get("kimarite") or "", "sb": y.get("sb") or "",
+                    "lap": lap, "lap_rk": (laps.index(lap) + 1) if isinstance(lap, (int, float)) else None,
+                    "role": role, "line": L, "tactic": tac.get(str(c), ""), "reason": y.get("reason") or "", "rid": r["race_id"]})
+    for v in out.values():
+        v.sort(key=lambda x: x["date"])
+    return dict(out), summ
 
 
 def build_pairs(data, d, todays):
@@ -130,7 +175,12 @@ def build_pairs(data, d, todays):
         out[r["race_id"]] = {"pairs": pairs, "h2h": h2h}
     p = data / "assist" / f"{d.isoformat()}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"date": d.isoformat(), "races": out}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    try:
+        meet, summ = build_meet(data, d, todays)
+    except Exception as e:   # 今節の記録が作れなくても連係・対戦は保存する
+        print(f"! 今節の記録の作成に失敗 {e}", flush=True)
+        meet, summ = {}, {}
+    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "meet_summary": summ}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 
 
