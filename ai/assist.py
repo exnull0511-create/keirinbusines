@@ -15,7 +15,9 @@
     "meet_summary": {race_id: レース全体の短評（最初の600文字）},
     "lead": {選手名: {"mae", "mae_b", "oth", "oth_b", "nige", "maku"}}}
        ラインの先頭（2車以上のライン）を走った時の公式記録（2025年以降）。mae＝自分のラインがSを取った（前受け）回数、
-       mae_b＝そのうち自分がB（最終バック先頭＝主導権）を取った回数（＝突っ張った目安）。oth/oth_b＝前受け以外のとき。nige/maku＝1着の決まり手
+       mae_b＝そのうち自分がB（最終バック先頭＝主導権）を取った回数（＝突っ張った目安）。oth/oth_b＝前受け以外のとき。nige/maku＝1着の決まり手。
+       b_n/b_t3＝主導権を取ったレースと、そのうち3着内（先行力）。
+       番手を走った時：bn/bt3/bw＝前の選手が主導権を取ったレースと3着内・1着、on/ot3＝取れなかったレースと3着内（番手力）
        今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
    オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
   手元で試す: python -m ai.assist pairs --data DIR --date 2026-12-03
@@ -121,7 +123,8 @@ def build_pairs(data, d, todays):
     # 過去のレースを軽く読む（必要な項目だけ）
     pair = collections.defaultdict(list)    # (前, 後) -> [(前の着, 後の着, race_id, 後の選手の車番)]
     seen = collections.defaultdict(dict)    # 選手 -> {race_id: 着}
-    lead = collections.defaultdict(lambda: {"mae": 0, "mae_b": 0, "oth": 0, "oth_b": 0, "nige": 0, "maku": 0})
+    lead = collections.defaultdict(lambda: {"mae": 0, "mae_b": 0, "oth": 0, "oth_b": 0, "nige": 0, "maku": 0,
+                                            "b_n": 0, "b_t3": 0, "bn": 0, "bt3": 0, "bw": 0, "on": 0, "ot3": 0})
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
         if f.name[:10] >= d.isoformat():
             continue
@@ -148,6 +151,19 @@ def build_pairs(data, d, todays):
                     if rk.get(l[0]) == 1:
                         L["nige"] += km.get(l[0]) == "逃"
                         L["maku"] += km.get(l[0]) == "捲"
+                    if got:   # 主導権を取ったときに残れたか（先行力）
+                        L["b_n"] += 1
+                        L["b_t3"] += rk.get(l[0], 99) <= 3
+                if len(l) >= 2 and ent.get(l[1]) in names and r["date"] >= "2025-01-01":
+                    # 番手として：前が主導権を取ったとき／取れなかったとき（後ろから）の成績（番手力）
+                    L = lead[ent[l[1]]]
+                    if "B" in sb.get(l[0], ""):
+                        L["bn"] += 1
+                        L["bt3"] += rk.get(l[1], 99) <= 3
+                        L["bw"] += rk.get(l[1], 99) == 1
+                    else:
+                        L["on"] += 1
+                        L["ot3"] += rk.get(l[1], 99) <= 3
                 for a, b in zip(l, l[1:]):
                     na, nb = ent.get(a), ent.get(b)
                     if na in names and nb in names:
