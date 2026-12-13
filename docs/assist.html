@@ -147,6 +147,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kk{display:flex;align-items:baseline;gap:4px;flex-wrap:wrap;padding:4px 0;border-top:1px dashed var(--line);font-size:13px}.kk:first-of-type{border-top:0}
 .kkn{display:inline-block;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--acc);color:var(--bg);font-weight:800;font-size:12px}
 .kkv{flex-basis:100%;padding-left:26px}
+.fs{margin:6px 0 10px}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
 .cr{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px}.cr .cb{font-size:13px;padding:1px 8px}.cb.fl{background:#888}
 .mt0{margin-top:5px;border-left:3px solid var(--line);padding-left:8px}.mr{padding:3px 0;cursor:pointer}.mh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
 .rb2{display:inline-block;min-width:22px;text-align:center;font-weight:800;border-radius:5px;background:var(--soft);font-size:12px}
@@ -793,23 +794,58 @@ function meetHtml(name, x) {
       <div class="tg">${tags.join("")}</div>${sm ? `<div class="ms">${esc(sm)}</div>` : ""}</div>`;
   }).join("") + `</div>`;
 }
-// ラインの先頭が仕掛ける早さ：映像の「仕掛けた場所」（打鐘前〜直線）の平均。早い順に並べる
+// 展開の流れ（Shotaさんの予想の順番）：①並び → ②前受けは突っ張るか → ③主導権を取りに行くのは誰か（仕掛けの早さ・飛びつき） → ④勝ち切る脚
 const PIDX = Object.fromEntries(PHASE.map(([k], i) => [k, i]));
-function kakeHtml(r, lines, ent) {
-  const rows = lines.map(l => {
-    const e = ent[l[0]] || {}, x = D[e.name], w = (x && x.where) || {};
-    let n = 0, t = 0;
-    for (const [k, v] of Object.entries(w)) if (k in PIDX) { n += v; t += PIDX[k] * v; }
-    const tc = (x && x.tactic) || {}, sen = (tc["先行"] || 0) + (tc["カマシ"] || 0);
-    return {l, e, x, n, avg: n ? t / n : null, sen, tot: x ? x.n : 0, top: Object.entries(w).filter(([k]) => k in PIDX).sort((a, b) => b[1] - a[1])[0]};
+const rate = (a, b) => b ? `${a}/${b}（${Math.round(a / b * 100)}%）` : "記録なし";
+function kake(x) {
+  const w = (x && x.where) || {};
+  let n = 0, t = 0;
+  for (const [k, v] of Object.entries(w)) if (k in PIDX) { n += v; t += PIDX[k] * v; }
+  return {n, avg: n ? t / n : null};
+}
+function flowHtml(r, lp, ent) {
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
+  const LD = (A && A.lead) || {};
+  const heads = lp.map(([l], i) => {
+    const e = ent[l[0]] || {}, x = D[e.name], L = LD[e.name] || null, k = kake(x), tc = (x && x.tactic) || {};
+    return {l, i, c: l[0], e, x, L, k, sen: tc["先行"] || 0, kam: tc["カマシ"] || 0, mak: (tc["捲り"] || 0) + (tc["巻き返し"] || 0), tot: x ? x.n : 0};
   });
-  const has = rows.filter(q => q.n >= 2).sort((a, b) => a.avg - b.avg), no = rows.filter(q => q.n < 2);
-  const lab = v => PHASE[Math.round(v)][1];
-  const li = (q, i) => `<div class="kk"><span class="kkn">${i === null ? "－" : i + 1}</span><span class="no">${q.l[0]}</span><b>${esc((q.e.name || "").split(" ")[0])}</b>${q.l.length === 1 ? '<span class="s">（単）</span>' : ""}
-    <span class="kkv">${q.n >= 2 ? `平均 ${lab(q.avg)}<span class="s">　多いのは${esc(q.top[0])}（${q.top[1]}/${q.n}回）・先行カマシ${q.sen}/${q.tot}走</span>`
-      : `<span class="s">映像の記録${q.n ? "1回" : "なし"}・決まり手 逃げ${q.e.nige ?? 0} 捲り${q.e.makuri ?? 0}（${esc(tacOf(r, q.l[0], q.e))}）</span>`}</span></div>`;
-  return `<div class="sec2"><h3>ラインの先頭の仕掛けの早さ<span>早い順</span></h3>${has.map(li).join("")}${no.map(q => li(q, null)).join("")}
-    <div class="s">映像で記録した仕掛けた場所の平均（直近3節）。</div></div>`;
+  const multi = heads.filter(h => h.l.length >= 2);
+  // ② 前受けライン
+  const m = heads[0], mv = m.x && m.x.lead && m.x.lead.mae;
+  let s2;
+  if (m.l.length < 2) s2 = `<div>前受け想定は単騎の<span class="no">${m.c}</span>${nm(m.c)}。</div>`;
+  else {
+    // 映像で前受けが3回以上あれば映像の「突っ張り」の率で判定。無ければ公式の「前受けから主導権」の率で目安
+    const L = m.L, useV = mv && mv.n >= 3;
+    const rt = useV ? mv["突っ張り"] / mv.n : L && L.mae ? L.mae_b / L.mae : null;
+    const vd = rt === null ? "記録が少ない" : (rt >= 0.5 ? "突っ張る派" : rt <= 0.25 ? "引く派" : "五分") + (useV ? "（映像）" : "（公式の目安）");
+    s2 = `<div><span class="no">${m.c}</span><b>${nm(m.c)}</b>　<span class="${rt >= 0.5 ? "warn" : rt !== null && rt <= 0.25 ? "dnv" : ""}">${vd}</span></div>
+      <div class="s">前受けから主導権（突っ張り or 引いて巻き返し）：${L ? rate(L.mae_b, L.mae) : "記録なし"}${mv && mv.n ? `　映像：突っ張り${mv["突っ張り"]}・引いて仕掛け${mv["引いて仕掛け"]}・仕掛けず${mv["仕掛けず"]}` : ""}</div>`;
+  }
+  // ③ 主導権を取りに行くライン：前受け以外での主導権率と仕掛けの早さ
+  const oth = multi.filter(h => h !== m).map(h => ({...h, ob: h.L && h.L.oth ? h.L.oth_b / h.L.oth : 0}));
+  oth.sort((a, b) => (b.ob - a.ob) || ((a.k.avg ?? 9) - (b.k.avg ?? 9)));
+  const tb = h => { const t = h.x && h.x.tobi; return t && t.try ? `・飛びつき${t.ok}/${t.try}` : ""; };
+  const s3 = oth.map(h => `<div class="kk"><span class="no">${h.c}</span><b>${nm(h.c)}</b><span class="s">（S力${h.i + 1}位）</span>
+    <span class="kkv">主導権を取った ${h.L ? rate(h.L.oth_b, h.L.oth) : "記録なし"}<br><span class="s">仕掛け ${h.k.n >= 2 ? `平均${PHASE[Math.round(h.k.avg)][1]}` : "映像少"}・映像で先行${h.sen} カマシ${h.kam} 捲り${h.mak}/${h.tot}走${tb(h)}${h.L ? `・1着は逃げ${h.L.nige} 捲り${h.L.maku}` : ""}</span></span></div>`).join("");
+  const fr = m.l.length >= 2 ? `<div class="s" style="margin-top:4px">前にいるラインの対応：<span class="no">${m.c}</span>${nm(m.c)} ${m.x && m.x.tobi && m.x.tobi.try ? `飛びつき${m.x.tobi.ok}/${m.x.tobi.try}` : "飛びつきの記録なし"}・前受けで主導権 ${m.L ? rate(m.L.mae_b, m.L.mae) : "記録なし"}</div>` : "";
+  // ④ 勝ち切る脚：各ラインの前2人
+  const cnt = (o, k) => { const n = sumv(o || {}); return n ? `${(o || {})[k] || 0}/${n}` : null; };
+  const leg = lp.flatMap(([l]) => l.slice(0, 2)).map(c => {
+    const e = ent[c] || {}, x = D[e.name] || {}, it = [];
+    const p = (lab, v) => v && it.push(`${lab}${v}`);
+    p("末脚踏み切り", cnt(x.sue, "最後まで踏み切った")); p("一気に加速", cnt(x.kasoku, "一気に加速した")); p("届いた", cnt(x.todoki, "先頭まで届いた"));
+    const nb = x.recent ? x.recent.filter(q => q.nobi).length : 0, ng = x.recent ? x.recent.filter(q => q.nobi === "伸びた" || q.nobi === "鋭く伸びた").length : 0;
+    if (nb) it.push(`直線伸びた${ng}/${nb}`);
+    if (x.blocked && x.blocked.over) it.push(`乗り越え${x.blocked.over}`);
+    return `<div class="kk"><span class="no">${c}</span><b>${nm(c)}</b> ${condBadge(x)}<span class="kkv s">${it.join("・") || "映像の記録なし"}</span></div>`;
+  }).join("");
+  return `<div class="sec2"><h3>展開を考える<span>並び→突っ張り→主導権→決め手</span></h3>
+    <div class="fs"><div class="fh">② 後ろ攻めが切りに来たら、前受けは突っ張る？</div>${s2}</div>
+    <div class="fs"><div class="fh">③ 主導権を取りに行くのは？<span class="s">（主導権を取った率の高い順）</span></div>${s3 || '<div class="s">ほかに2車以上のラインなし</div>'}${fr}</div>
+    <div class="fs"><div class="fh">④ 勝ち切る脚（各ラインの前2人）</div>${leg}</div>
+    <div class="s">主導権＝公式記録で最終バックを先頭で通過（B）。2025年以降、ラインの先頭を走ったレース。映像の数字は直近3節。</div></div>`;
 }
 const tacOf = (r, c, e) => (r.tactics || {})[c] || e.style || "";
 function raceView(r) {
@@ -834,7 +870,7 @@ function raceView(r) {
       ${condRow(x)}${meetHtml(e.name, x)}</div><div class="hide kbox">${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   // ④ オッズ・展開・買い目はその下
-  return resultHtml(r, ent) + nar + kakeHtml(r, lp.map(([l]) => l), ent) + riders +
+  return resultHtml(r, ent) + nar + flowHtml(r, lp, ent) + riders +
     `<div class="sec2"><h3>オッズと買い目</h3>${movesHtml(r, ent)}${scenHtml(r)}${betPanel(r)}</div>`;
 }
 // 調子の1行表示（印・点数・いちばん大きい理由）
