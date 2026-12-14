@@ -148,7 +148,9 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kkn{display:inline-block;min-width:20px;height:20px;line-height:20px;text-align:center;border-radius:50%;background:var(--acc);color:var(--bg);font-weight:800;font-size:12px}
 .kkv{flex-basis:100%;padding-left:26px}
 .fs{margin:6px 0 10px}.tc{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}.tch{font-size:14px}.tch b{display:inline-block;background:var(--acc);color:var(--bg);border-radius:5px;padding:0 6px;margin-right:4px}
-.tq{margin:5px 0;font-size:13px;font-weight:700}.kv{display:flex;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}.kl{flex:0 0 32px;font-weight:800;color:var(--sub)}.bkr{margin-bottom:3px}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
+.tq{margin:5px 0;font-size:13px;font-weight:700}.kv{display:flex;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}.kl{flex:0 0 32px;font-weight:800;color:var(--sub)}.bkr{margin-bottom:3px}
+.pw{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px}.pwl{font-size:12px;font-weight:700;color:var(--sub)}.pwb{flex:1;max-width:140px;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}.pwb i{display:block;height:100%;background:#2f6fb5}
+.sp .kl{flex:0 0 auto}.sp{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12.5px;margin:4px 0}.spc{white-space:nowrap}.spc.up2{color:#c0392b;font-weight:800}.spc.dn2{color:#2f6fb5}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
 .cr{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px}.cr .cb{font-size:13px;padding:1px 8px}.cb.fl{background:#888}
 .mt0{margin-top:5px;border-left:3px solid var(--line);padding-left:8px}.mr{padding:3px 0;cursor:pointer}.mh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}
 .rb2{display:inline-block;min-width:22px;text-align:center;font-weight:800;border-radius:5px;background:var(--soft);font-size:12px}
@@ -819,9 +821,22 @@ function flowHtml(r, lp, ent) {
     }).join(""));
     return h;
   };
+  // この隊列になったときの3着内の見込み：今日の戦力 × その選手の「ラインが主導権を取った／取れない時」の実績（市場比、回数が少ないと1に寄せる）
+  const scen = o => {
+    const P = (A && A.power && A.power[r.race_id]) || {}, T = (A && A.tenkai) || {}, adj = {};
+    o.order.forEach((l, i) => l.forEach((c, j) => {
+      const e = ent[c] || {}, role = l.length === 1 ? "単騎" : ["先頭", "番手", "3番手"][Math.min(j, 2)];
+      const t = ((T[e.name] || {})[role] || {})[i === 0 ? "T" : "F"] || [0, 0, 0], k = 4;
+      const base = (P[c] || {}).p3 ?? 3 / r.entries.length;
+      adj[c] = {base, v: base * (t[0] + k) / (t[1] + k), n: t[2]};
+    }));
+    const sm = Object.values(adj).reduce((a, q) => a + q.v, 0) || 1;
+    return Object.entries(adj).map(([c, q]) => [c, Math.min(0.98, q.v * 3 / sm), q]).sort((a, b) => b[1] - a[1]);
+  };
   const tsuTxt = tsu === null ? "記録が少ない" : tsu >= 0.5 ? "突っ張る派" : tsu <= 0.25 ? "引く派" : "五分";
   const cards = cand.map(o => `<div class="tc"><div class="tch"><b>${o.key}</b> ${o.title}</div><div class="s">${o.cond}</div>
-    <div class="tq">最終バックの隊列　<span class="s">前→</span>${o.order.map(seq).join('<span class="ar">｜</span>')}</div>${body(o)}</div>`).join("");
+    <div class="tq">最終バックの隊列　<span class="s">前→</span>${o.order.map(seq).join('<span class="ar">｜</span>')}</div>
+    <div class="sp"><span class="kl">3着内</span>${scen(o).map(([c, v, q]) => `<span class="spc${v - q.base > 0.08 ? " up2" : q.base - v > 0.08 ? " dn2" : ""}"><span class="no">${c}</span>${nm(c)} ${Math.round(v * 100)}%</span>`).join("")}</div>${body(o)}</div>`).join("");
   // ④ 勝ち切る脚：各ラインの前2人
   const leg = lines.flatMap(l => l.slice(0, 2)).map(c => {
     const e = ent[c] || {}, x = D[e.name] || {}, it = [];
@@ -836,7 +851,7 @@ function flowHtml(r, lp, ent) {
     <div class="fs"><div class="fh">前受けの${nm(lines[0][0])}は突っ張る？　<span class="${tsu >= 0.5 ? "warn" : tsu !== null && tsu <= 0.25 ? "dnv" : ""}">${tsuTxt}</span></div><div class="s">${tsuSrc}</div></div>
     <div class="fs"><div class="fh">最終バックの隊列の候補</div>${cards || '<div class="s">2車以上のラインが2つ未満のため省略</div>'}</div>
     <div class="fs"><div class="fh">勝ち切る脚（各ラインの前2人）</div>${leg}</div>
-    <div class="s">主導権＝公式記録で最終バックを先頭で通過（B）。2025年以降。映像の数字は直近3節。後ろの「1.」「2.」は仕掛けが早い順。</div></div>`;
+    <div class="s">主導権＝公式記録で最終バックを先頭で通過（B）。2025年以降。映像の数字は直近3節。後ろの「1.」「2.」は仕掛けが早い順。隊列ごとの3着内は、今日の戦力に、その選手が同じ形（ラインが主導権を取った／取れない）だった時の実績を掛けたもの。赤＝この形で上がる、青＝下がる。</div></div>`;
 }
 const cntS = (o, k) => { const n = sumv(o || {}); return n ? `${(o || {})[k] || 0}/${n}` : ""; };
 const tacOf = (r, c, e) => (r.tactics || {})[c] || e.style || "";
@@ -859,18 +874,27 @@ function raceView(r) {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span>${String(c) === String(stop) ? '<span class="sh" style="margin-left:4px">S本命</span>' : ""}${rankBadge(r, c)}</span><span class="s">${esc(e.mark || "")}<span class="open-i">›</span></span></div>
       <div class="s">${esc(e.class || "")} ${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}${e.score ? "　得点" + e.score : ""}</div>
-      ${condRow(x)}${meetHtml(e.name, x)}</div><div class="hide kbox">${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+      ${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}</div><div class="hide kbox">${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   // ④ オッズ・展開・買い目はその下
   return resultHtml(r, ent) + nar + flowHtml(r, lp, ent) + riders +
     `<div class="sec2"><h3>オッズと買い目</h3>${movesHtml(r, ent)}${betPanel(r)}</div>`;
 }
+// 今日の戦力：土台の力（長い期間）×調子（直近）×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
+function powerRow(r, c) {
+  const P = A && A.power && A.power[r.race_id] && A.power[r.race_id][c];
+  if (!P) return "";
+  const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
+  return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
+    <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>`;
+}
 // 調子の1行表示（印・点数・いちばん大きい理由）
 function condRow(x) {
   const c = x && x.cond;
-  if (!c || !c.mark || c.mark === "—") return `<div class="cr s">調子：記録が少なく判定なし</div>`;
+  if (!c || !c.mark || c.mark === "—") return `<div class="cr s">映像・上りの評価：記録が少なく判定なし</div>`;
   const cls = c.mark.startsWith("↑") ? "up" : c.mark.startsWith("↓") ? "dn" : "fl";
-  return `<div class="cr"><span class="cb ${cls}">調子 ${c.mark}</span><span class="s">${esc((c.why || [])[0] || "")}</span></div>`;
+  return `<div class="cr"><span class="cb ${cls}">映像・上り ${c.mark}</span><span class="s">${esc((c.why || [])[0] || "")}</span></div>`;
 }
 // 画面は1分ごと（オッズの動き・結果の更新）に描き直すので、入力中の買い目・開いた欄・開いた選手のカルテを残す
 function saveUI(el, rid) {

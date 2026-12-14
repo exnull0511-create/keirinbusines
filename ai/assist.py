@@ -17,6 +17,7 @@
        ラインの先頭（2車以上のライン）を走った時の公式記録（2025年以降）。mae＝自分のラインがSを取った（前受け）回数、
        mae_b＝そのうち自分がB（最終バック先頭＝主導権）を取った回数（＝突っ張った目安）。oth/oth_b＝前受け以外のとき。nige/maku＝1着の決まり手。
        b_n/b_t3＝主導権を取ったレースと、そのうち3着内（先行力）。
+       "power", "tenkai"：ai/power.py を参照（今日の戦力と展開別の成績）
        番手を走った時：bn/bt3/bw＝前の選手が主導権を取ったレースと3着内・1着、on/ot3＝取れなかったレースと3着内（番手力）
        今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
    オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
@@ -211,7 +212,14 @@ def build_pairs(data, d, todays):
     except Exception as e:   # 今節の記録が作れなくても連係・対戦は保存する
         print(f"! 今節の記録の作成に失敗 {e}", flush=True)
         meet, summ = {}, {}
-    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "meet_summary": summ, "lead": lead}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+    try:   # 今日の戦力（土台×調子）と展開別の成績。時間がかかる（約40秒）
+        from ai.power import build as power_build
+        power, tenkai = power_build(data, d, todays)
+    except Exception as e:
+        print(f"! 戦力の作成に失敗 {e}", flush=True)
+        power, tenkai = {}, {}
+    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "meet_summary": summ, "lead": lead,
+                             "power": power, "tenkai": tenkai}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 
 
