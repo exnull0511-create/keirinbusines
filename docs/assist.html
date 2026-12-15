@@ -156,6 +156,10 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .rb2{display:inline-block;min-width:22px;text-align:center;font-weight:800;border-radius:5px;background:var(--soft);font-size:12px}
 .rb2.r1{background:var(--gold);color:#000}.rb2.r2{background:#b9bdc4;color:#000}.rb2.r3{background:#b87a4b;color:#fff}
 .rs{font-size:12px;color:var(--ink)}.mr .tg{margin-top:3px}.ms{display:none;font-size:12px;color:var(--sub);margin-top:4px;line-height:1.5}.mr.op .ms{display:block}
+.fb{margin-top:5px;font-size:12px;padding:2px 10px;border:1px solid var(--acc);border-radius:12px;background:none;color:var(--acc);font-weight:700;cursor:pointer}.fb.on{background:var(--acc);color:var(--bg)}
+.fw{margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:default}.fi{display:flex;gap:8px;font-size:12.5px;line-height:1.55;padding:3px 0;border-top:1px dashed var(--line)}.fi:first-child{border-top:0}
+.fk{flex:0 0 74px;font-weight:800;color:var(--sub);font-size:12px}.ft{flex:1}.fsrc{font-size:10.5px;color:var(--sub);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:5px;white-space:nowrap}
+.fwarn{font-size:12px;color:#c0392b;margin-bottom:4px}.fm{margin-top:5px;font-size:12px}.fm summary{color:var(--acc);font-weight:700;cursor:pointer}.fm div{padding:2px 0;color:var(--sub)}.fnote{font-size:11px;color:var(--sub);margin-top:5px}
 </style>
 </head>
 <body>
@@ -348,7 +352,7 @@ function recentRow(r) {
   return `<div class="rc"><div class="rb ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(r.rank || "—") : rk}<small>着</small></div>
     <div class="rm"><div class="rh"><b>${esc(r.date.slice(5).replace("-", "/"))} ${esc(r.venue)}${r.race_no}R</b><span class="s">${esc(r.race_type || "")}</span></div>
       <div class="tg">${tags.join("")}</div>${r.line ? lineHtml(r.line, r.venue, r.car) : ""}
-      ${r.note ? `<div class="nt" onclick="this.classList.toggle('full')">${esc(r.note)}</div>` : ""}</div>
+      ${r.note ? `<div class="nt" onclick="this.classList.toggle('full')">${esc(r.note)}</div>` : ""}${flowBtn(r.date, "", r.venue, r.race_no)}</div>
     ${r.video ? `<a class="vb" href="${esc(r.video)}" target="_blank" rel="noopener" aria-label="映像を見る">${PLAY}</a>` : ""}</div>`;
 }
 // 折りたたんだ時にも見える要点（並べ替えの基準は強調）
@@ -744,6 +748,44 @@ function startLine(x, c, ps, top) {
   const lab = st.n < 20 ? "" : st.ratio >= 1.5 ? "取りに行く" : st.ratio >= 1.15 ? "やや早い" : st.ratio <= 0.6 ? "取りに行かない" : st.ratio <= 0.85 ? "やや遅い" : "平均";
   return `<div class="stl">${top ? '<span class="sh">S本命</span>' : ""}<b>S ${st.ratio}倍</b>${lab ? `（${lab}）` : ""}　今日の${c}番車で ${b ? `${b[0]}走${b[1]}回・平均${Math.round(b[2] * 100)}%` : "記録なし"}　<span class="s">このレースでSを取る見込み${Math.round(ps * 100)}%</span></div>`;
 }
+// レースの流れ（ai/flow.py が毎日作る flow/日付.json。映像を分析したS級のレースだけ）。ボタンで開いた時に読み込む。
+// 1分ごとの描き直しでも開いたまま残るよう、開いているレースを FLOWOPEN に覚える
+const FLOW = {}, FLOWOPEN = new Set();
+function loadFlow(d) {
+  if (!(d in FLOW)) FLOW[d] = fetch(RAW + "flow/" + d + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).catch(() => null).then(j => (FLOW[d] = j));
+  return Promise.resolve(FLOW[d]);
+}
+function findFlow(j, rid, venue, no) {
+  if (!j || !j.races) return null;
+  return (rid && j.races[rid]) || Object.values(j.races).find(x => x.venue === venue && x.race_no === no) || null;
+}
+function flowBody(f) {
+  if (!f) return '<div class="s">このレースは映像の分析がないため、流れはありません（S級だけ・前日分を毎朝追加）。</div>';
+  const row = (k, t, src) => `<div class="fi"><span class="fk">${esc(k)}</span><span class="ft">${t}${src ? `<span class="fsrc">${esc(src)}</span>` : ""}</span></div>`;
+  let h = f.warn && f.warn.length ? `<div class="fwarn">映像の読み取りと公式記録が違う所：${f.warn.map(esc).join("／")}</div>` : "";
+  for (const it of f.items) {
+    h += row(it.k, esc(it.t), it.src === "映像" ? "" : it.src);
+    if (it.k === "周回" && f.tai && f.tai.length) h += row("隊列", f.tai.map(t => `<div><b>${esc(t.k)}</b> ${esc(t.t)}</div>`).join(""), "映像");
+  }
+  if (f.review) h += row("公式の短評", esc(f.review), "");
+  if (f.memo && f.memo.length) h += `<details class="fm"><summary>選手ごとの映像のメモ</summary>${f.memo.map(m => `<div><b>${esc(m.rank)}着 ${m.car} ${esc(m.name)}</b>　${esc(m.t)}</div>`).join("")}</details>`;
+  h += `<div class="fnote">印のない行は映像のAIの読み取り（時刻は映像の秒数）。${f.tai && f.tai.length ? "" : "このレースは各時点の隊列の記録がないので、全体の並びは選手ごとの動きからの推測です。"}</div>`;
+  return h;
+}
+function flowBtn(d, rid, venue, no) {
+  if (!d) return "";
+  const key = `${d}|${venue || ""}|${no}|${rid || ""}`, op = FLOWOPEN.has(key), j = FLOW[d];
+  const body = op && j !== undefined && !(j instanceof Promise) ? flowBody(findFlow(j, rid, venue, no)) : op ? '<div class="s">読み込み中…</div>' : "";
+  if (op && (j === undefined || j instanceof Promise)) loadFlow(d).then(() => document.querySelectorAll(`.fb[data-k="${CSS.escape(key)}"]`).forEach(b => { b.nextElementSibling.innerHTML = flowBody(findFlow(FLOW[d], rid, venue, no)); }));
+  return `<button type="button" class="fb${op ? " on" : ""}" data-k="${esc(key)}" data-rid="${esc(rid || "")}" onclick="event.stopPropagation();toggleFlow(this)">レースの流れ</button><div class="fw${op ? "" : " hide"}" onclick="event.stopPropagation()">${body}</div>`;
+}
+async function toggleFlow(b) {
+  const key = b.dataset.k, [d, venue, no] = key.split("|"), box = b.nextElementSibling;
+  if (FLOWOPEN.has(key)) { FLOWOPEN.delete(key); box.classList.add("hide"); b.classList.remove("on"); return; }
+  FLOWOPEN.add(key); b.classList.add("on"); box.classList.remove("hide"); box.innerHTML = '<div class="s">読み込み中…</div>';
+  const j = await loadFlow(d);
+  box.innerHTML = flowBody(findFlow(j, b.dataset.rid, venue, +no));
+}
 // 今節（同じ開催の前日まで）のレース。朝に作る assist/日付.json の meet。映像を分析済みなら、そのレースの映像の記録も添える
 const KIM = {逃: "逃げ", 捲: "捲り", 差: "差し", マ: "マーク"};
 function meetHtml(name, x) {
@@ -765,7 +807,7 @@ function meetHtml(name, x) {
     const sm = A.meet_summary && A.meet_summary[m.rid];
     return `<div class="mr" onclick="event.stopPropagation();this.classList.toggle('op')"><div class="mh"><span class="rb2 ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(m.rank || "—") : rk}</span>
       <b>${m.day === 1 ? "初日" : m.day + "日目"} ${m.race_no}R</b><span class="s">${esc(m.race_type)}</span>${m.reason ? `<span class="rs">${esc(m.reason)}</span>` : ""}</div>
-      <div class="tg">${tags.join("")}</div>${sm ? `<div class="ms">${esc(sm)}</div>` : ""}</div>`;
+      <div class="tg">${tags.join("")}</div>${sm ? `<div class="ms">${esc(sm)}</div>` : ""}${v ? flowBtn(m.date, m.rid, "", m.race_no) : ""}</div>`;
   }).join("") + `</div>`;
 }
 // 展開の流れ（Shotaさんの予想の順番）：①並び → ②前受けは突っ張るか → ③主導権を取りに行くのは誰か（仕掛けの早さ・飛びつき） → ④勝ち切る脚

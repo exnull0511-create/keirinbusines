@@ -41,6 +41,7 @@
 | `ai/train.py` | 確率AI（LightGBM）とライン補正の学習 → `models/latest.pkl` |
 | `ai/line.py` | ライン補正と推奨ルール `PICKS`（A/B） |
 | `ai/live.py`, `ai/score.py` | 当日分の採点、買い目の期待値の採点 |
+| `ai/flow.py` | レースの流れ：映像分析の選手ごとの動き＋公式記録（S・B・着順・短評）を時点ごとの文章に → `flow/` |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
 | `tools/health.py` | 見張り係。異常の Issue 化、監視の自動再起動、`health/dashboard.json` |
 | `tools/data_branch.sh` | data ブランチの checkout / push |
@@ -56,7 +57,7 @@
 | train-ai | 毎週月曜5:17 JST | AIとライン補正の学習 |
 | weather | 3時間ごと | 天気 |
 | video | 手動 | 映像分析（3系統で一気に。支払い設定後用） |
-| video-slow | 毎日17:23 JST | 映像分析を Gemini の無料枠でゆっくり（90秒おき、1日の上限で終了、翌日に続きから） |
+| video-slow | collect-daily の最後に起動（予備 10:23 JST） | 前日分の映像分析（カルテ用）→ 選手カルテの集計 → レースの流れ（`ai/flow.py`）の作り直し |
 | live-score, backfill | 手動のみ（定期は停止） | 旧方式の採点、過去分の取得（2024-01以降は取得済み） |
 
 ### data ブランチ
@@ -67,6 +68,7 @@
 | `paper/YYYY-MM-DD.jsonl`, `paper/summary.json` | 推奨の判定記録（`src=watch` が監視の判定）と集計（`rules.<買い方>.total / months / drift / hits`） |
 | `live/`, `models/latest.pkl` | 当日の採点、学習済みモデル |
 | `health/` | `status.json`、`watch_status.json`、`dashboard.json`、`log.jsonl` |
+| `flow/YYYY-MM-DD.json` | レースの流れ（映像分析したS級のレース。予想アシストの「レースの流れ」ボタンで読む） |
 | `weather/`, `video/`, `state/` | 天気、映像分析の結果、収集の状態（キャッシュ） |
 
 - race_id は「場コード2桁＋開催初日YYYYMMDD＋何日目2桁＋レース番号4桁」。例 `5120261119020005` = 福井、11/19初日の開催の2日目（11/20）の5R。場コードの例：24 宇都宮、26 西武園、38 静岡、44 大垣、51 福井、74 高知、75 松山、81 小倉。

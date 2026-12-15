@@ -10,6 +10,8 @@
   選手カルテ用（S級、直近3節）: python -m collector.video run --data DIR --mode karte [--since 2026-10-01]
     保存先は DIR/video_karte/。選手ごとに 戦法・仕掛けた位置・番手の仕事（追走・ブロック・番手捲り）・
     ブロックされた時の耐久・直線の中割り を答えさせる（ai/karte.py が選手ごとに集計する）。
+    KARTE_VERSION 6 から、周回中・赤板・打鐘・最終ホーム・最終バックの隊列（tairetsu：前から順の組、併走は同じ組。
+    映っていない時点は空）も記録する（ai/flow.py のレースの流れに使う）。
 
 保存先: DIR/video/YYYY-MM-DD.jsonl.gz（1行=1レース）。済んだレースは飛ばすので、何度でも続きから回せる。
 着順・S/B・決まり手は渡さない（盲検）。最終バック先頭・上位3着・S/B を確認問題として答えさせ、
@@ -125,9 +127,12 @@ def build_prompt(r: dict) -> str:
 最後に、次走で「着順以上に評価すべき選手」を better_than_result、「着順ほど評価できない選手」を worse_than_result に車番で。"""
 
 
-KARTE_VERSION = 5   # 5: 先行の末脚・仕掛けの加速・届き方・展開の恵まれ・着順と内容（Shotaさんが映像で見ている所）／ 4: 4: 飛びつき（tobi）と飛びつかれた番手（tobi_def）を追加／ 2: 音声（実況）も送り、牽制・ブロックの判断の参考にする／3: 最後の伸び（nobi）とゴール時の余力（reserve）を追加
+KARTE_VERSION = 6   # 6: 各時点の隊列（周回中・赤板・打鐘・最終ホーム・最終バック）を追加（ai/flow.py のレースの流れに使う）／ 5: 先行の末脚・仕掛けの加速・届き方・展開の恵まれ・着順と内容（Shotaさんが映像で見ている所）／ 4: 4: 飛びつき（tobi）と飛びつかれた番手（tobi_def）を追加／ 2: 音声（実況）も送り、牽制・ブロックの判断の参考にする／3: 最後の伸び（nobi）とゴール時の余力（reserve）を追加
 TACTIC = ["先行", "カマシ", "捲り", "巻き返し", "番手捲り", "追込", "マーク", "切り替え", "仕掛けず"]
 WHERE = ["打鐘前", "打鐘", "最終ホーム", "最終1〜2角", "最終バック", "最終3〜4角", "直線", "仕掛けず"]
+# 隊列を記録する時点（キー, 表示名）。値は前から順の組の並び（横に並んだ車は同じ組に内側から）。映っていなければ空の配列
+FORMATION = [("shuukai", "周回中"), ("akaban", "赤板"), ("dasho", "打鐘"), ("home", "最終ホーム"), ("back", "最終バック")]
+_ROWS = {"type": "array", "items": {"type": "array", "items": {"type": "integer"}}}
 KARTE_SCHEMA = {
     "type": "object",
     "properties": {
@@ -159,10 +164,11 @@ KARTE_SCHEMA = {
             "required": ["car", "role", "tactic", "start_where", "start_pos", "follow", "block", "bante_makuri",
                          "blocked", "nakawari", "saved_legs", "nobi", "reserve", "tobi", "tobi_def",
                          "sue", "kasoku", "todoki", "luck", "naiyou", "evidence"]}},
+        "tairetsu": {"type": "object", "properties": {k: _ROWS for k, _ in FORMATION}, "required": [k for k, _ in FORMATION]},
         "confidence": {"type": "number"},
         "narration": {"type": "string"},
     },
-    "required": ["last_back_leader", "top3", "B", "riders", "confidence", "narration"],
+    "required": ["last_back_leader", "top3", "B", "riders", "tairetsu", "confidence", "narration"],
 }
 
 
@@ -209,6 +215,11 @@ def build_karte_prompt(r: dict) -> str:
 【実況の音声】映像には実況の声が入っている。「牽制」「ブロック」「張った」「止めた」「飛ばした」「競り」「割った」などの言葉は、
 block・blocked・nakawari の判断の参考にする。ただし実況は言い間違いや言い漏れがあるので、最後は映像で確かめ、映像と合わなければ映像を優先する。
 narration には、実況が言った駆け引き（牽制・ブロック・競りなど）を何秒あたりで誰について言ったか、短くまとめる（なければ「なし」）。
+【隊列 tairetsu】次の各時点で、全体の並びを前から順に車番で記録する。横に並んでいる（併走している）車は同じ組に内側から入れる。
+例：[[9], [4], [3, 5], [7], [1], [8], [6], [2]] ＝ 先頭9、2番目4、3番目で3（内）と5（外）が併走、…
+- shuukai：周回中（赤板より前）／akaban：赤板（残り2周）／dasho：打鐘（鐘が鳴った時）／home：最終ホーム／back：最終バック
+- その時点が映像に映っていない、または並びが読み取れないときは空の配列 [] にする（推測で埋めない）。映像が打鐘の後から始まるなら shuukai・akaban は []
+- 途中で離れた・落車した車も、その時点で見えた位置に入れる。見えない車は入れなくてよい
 最後に confidence（読み取りの自信 0〜1）。"""
 
 
