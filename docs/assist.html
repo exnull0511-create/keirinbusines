@@ -772,12 +772,12 @@ function flowBody(f) {
   h += `<div class="fnote">印のない行は映像のAIの読み取り（時刻は映像の秒数）。${f.tai && f.tai.length ? "" : "このレースは各時点の隊列の記録がないので、全体の並びは選手ごとの動きからの推測です。"}</div>`;
   return h;
 }
-function flowBtn(d, rid, venue, no) {
+function flowBtn(d, rid, venue, no, label) {
   if (!d) return "";
   const key = `${d}|${venue || ""}|${no}|${rid || ""}`, op = FLOWOPEN.has(key), j = FLOW[d];
   const body = op && j !== undefined && !(j instanceof Promise) ? flowBody(findFlow(j, rid, venue, no)) : op ? '<div class="s">読み込み中…</div>' : "";
   if (op && (j === undefined || j instanceof Promise)) loadFlow(d).then(() => document.querySelectorAll(`.fb[data-k="${CSS.escape(key)}"]`).forEach(b => { b.nextElementSibling.innerHTML = flowBody(findFlow(FLOW[d], rid, venue, no)); }));
-  return `<button type="button" class="fb${op ? " on" : ""}" data-k="${esc(key)}" data-rid="${esc(rid || "")}" onclick="event.stopPropagation();toggleFlow(this)">レースの流れ</button><div class="fw${op ? "" : " hide"}" onclick="event.stopPropagation()">${body}</div>`;
+  return `<button type="button" class="fb${op ? " on" : ""}" data-k="${esc(key)}" data-rid="${esc(rid || "")}" onclick="event.stopPropagation();toggleFlow(this)">${esc(label || "レースの流れ")}</button><div class="fw${op ? "" : " hide"}" onclick="event.stopPropagation()">${body}</div>`;
 }
 async function toggleFlow(b) {
   const key = b.dataset.k, [d, venue, no] = key.split("|"), box = b.nextElementSibling;
@@ -790,8 +790,12 @@ async function toggleFlow(b) {
 const KIM = {逃: "逃げ", 捲: "捲り", 差: "差し", マ: "マーク"};
 function meetHtml(name, x) {
   const runs = (A && A.meet && A.meet[name]) || [];
-  if (!runs.length) return `<div class="mt0 s">${A ? "今節はこのレースが初戦" : "今節の記録を読み込み中…"}</div>`;
-  return `<div class="mt0">` + runs.map(m => {
+  // 今節に映像のあるレースが無いとき（初日など）は、映像のある一番新しいレースの流れを出す
+  const last = x && (x.recent || [])[0];
+  const hasV = runs.some(m => x && (x.recent || []).some(q => q.date === m.date && q.race_no === m.race_no));
+  const prev = !hasV && last ? `<div class="mt0">${flowBtn(last.date, "", last.venue, last.race_no, `前走の流れ（${last.date.slice(5).replace("-", "/")} ${last.venue}${last.race_no}R）`)}</div>` : "";
+  if (!runs.length) return `<div class="mt0 s">${A ? "今節はこのレースが初戦" : "今節の記録を読み込み中…"}</div>` + prev;
+  return prev + `<div class="mt0">` + runs.map(m => {
     const rk = parseInt(m.rank, 10), v = x && (x.recent || []).find(q => q.date === m.date && q.race_no === m.race_no);
     const tags = [];
     if (m.kim) tags.push(`<span class="t c" style="background:${m.kim === "逃" ? "#d0573a" : m.kim === "捲" ? "#2f7fc1" : "#3d9a6b"}">${KIM[m.kim] || esc(m.kim)}</span>`);
@@ -807,7 +811,7 @@ function meetHtml(name, x) {
     const sm = A.meet_summary && A.meet_summary[m.rid];
     return `<div class="mr" onclick="event.stopPropagation();this.classList.toggle('op')"><div class="mh"><span class="rb2 ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(m.rank || "—") : rk}</span>
       <b>${m.day === 1 ? "初日" : m.day + "日目"} ${m.race_no}R</b><span class="s">${esc(m.race_type)}</span>${m.reason ? `<span class="rs">${esc(m.reason)}</span>` : ""}</div>
-      <div class="tg">${tags.join("")}</div>${sm ? `<div class="ms">${esc(sm)}</div>` : ""}${v ? flowBtn(m.date, m.rid, "", m.race_no) : ""}</div>`;
+      <div class="tg">${tags.join("")}</div>${sm ? `<div class="ms">${esc(sm)}</div>` : ""}${v || /^S級/.test(m.race_type || "") ? flowBtn(m.date, m.rid, "", m.race_no) : ""}</div>`;
   }).join("") + `</div>`;
 }
 // 展開の流れ（Shotaさんの予想の順番）：①並び → ②前受けは突っ張るか → ③主導権を取りに行くのは誰か（仕掛けの早さ・飛びつき） → ④勝ち切る脚
