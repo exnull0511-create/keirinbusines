@@ -9,6 +9,7 @@ on:
     inputs:
       limit: { default: "80", description: "1回の上限レース数（使いすぎ防止）" }
       interval: { default: "5", description: "送信の間隔（秒）" }
+      redo: { default: "", description: "分析し直す日（カンマ区切り、例 2026-12-14,2026-12-15）。その日の分析済みレースを今のやり方で分析し直して上書き" }
 
 permissions:
   contents: write
@@ -33,7 +34,8 @@ jobs:
       - run: |
           python -m collector.video run --data data --minutes 120 --workers 2 --push-every 10 --mode karte \
             --limit "${{ github.event.inputs.limit || '80' }}" \
-            --interval "${{ github.event.inputs.interval || '5' }}"
+            --interval "${{ github.event.inputs.interval || '5' }}" \
+            --redo "${{ github.event.inputs.redo || '' }}"
       - if: always()
         run: python -m ai.karte --data data
       - if: always()

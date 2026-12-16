@@ -402,6 +402,23 @@ def run(a):
     gem = Gemini(os.environ["GEMINI_API_KEY"], a.model, a.interval)
     done = done_ids(data, folder)
     cands = karte_candidates(data, a.since) if karte else candidates(data, a.days)
+    redo = [d.strip() for d in (a.redo or "").split(",") if d.strip()] if karte else []
+    if redo:
+        # 分析し直し：指定日の分析済みのレースを今のやり方（KARTE_VERSION）でもう一度分析し、終わったら古い記録を消す
+        cur, old_ids, new_ids = f"karte{KARTE_VERSION}", set(), set()
+        for d in redo:
+            for f in (data / folder).glob(f"{d}*.jsonl.gz"):
+                for line in gzip.open(f, "rt", encoding="utf-8"):
+                    j = json.loads(line)
+                    if j.get("result"):
+                        (new_ids if j.get("prompt_version") == cur else old_ids).add(j["race_id"])
+        old_ids -= new_ids
+        done -= old_ids
+        cands = []
+        for d in redo:
+            f = data / "races" / d[:4] / f"{d}.jsonl.gz"
+            if f.exists():
+                cands += [r for r in map(json.loads, gzip.open(f, "rt", encoding="utf-8")) if r["race_id"] in old_ids]
     if a.compare:
         cands = [r for r in cands if r["race_id"] in old][: a.compare]
     todo = [r for r in cands if r["race_id"] not in done
@@ -457,7 +474,28 @@ def run(a):
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(work, todo))
     print("完了", stats, "（1日の上限で打ち切り）" if gem.daily_out else "", flush=True)
+    for d in redo:
+        compact(data / folder, d)
 
+
+def compact(folder: Path, d: str):
+    """指定日の古い記録を消して1レース1件にする（結果のある記録のうち、いちばん新しいやり方のもの）。
+    新しい記録の着順の読み取りが外れて、古い記録が合っていたときだけ古い方も残す（カルテの集計は着順の合った記録しか使わないため）。"""
+    ver = lambda x: int(str(x.get("prompt_version") or "karte1").replace("karte", "") or 1)
+    for f in folder.glob(f"{d}*.jsonl.gz"):
+        recs = [json.loads(l) for l in gzip.open(f, "rt", encoding="utf-8")]
+        best, good = {}, {}
+        for j in recs:
+            k = j["race_id"]
+            if best.get(k) is None or (bool(j.get("result")), ver(j)) >= (bool(best[k].get("result")), ver(best[k])):
+                best[k] = j
+            if j.get("result") and (j.get("check") or {}).get("top3") and (k not in good or ver(j) >= ver(good[k])):
+                good[k] = j
+        keep = list(best.values()) + [g for k, g in good.items() if g is not best[k]]
+        with gzip.open(f, "wt", encoding="utf-8") as w:
+            for j in keep:
+                w.write(json.dumps(j, ensure_ascii=False) + "\n")
+        print(f"{f.name}: {len(recs)} 件 → {len(keep)} 件", flush=True)
 
 def main(argv=None):
     p = argparse.ArgumentParser()
@@ -475,6 +513,7 @@ def main(argv=None):
     q.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
     q.add_argument("--mode", choices=["eval", "karte"], default="eval", help="karte: S級の選手カルテ用（保存先 video_karte/）")
     q.add_argument("--since", default="2026-10-01", help="karte: この日以降のレースから直近3節を選ぶ")
+    q.add_argument("--redo", default="", help="karte: この日（カンマ区切り）の分析済みレースを今のやり方で分析し直して上書き（例 2026-12-14,2026-12-15）")
     q.add_argument("--compare", type=int, default=0, help="karte: 横の動きがあった分析済みレースを N 件、今のやり方で分析し直して video_karte_compare/ に保存（比較用）")
     a = p.parse_args(argv)
     if a.cmd == "run":
