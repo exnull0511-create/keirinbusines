@@ -1,7 +1,9 @@
 {
- "checked_at": "2026-12-19T00:45:50+09:00",
+ "checked_at": "2026-12-19T05:31:50+09:00",
  "ok": true,
  "problems": [],
- "notes": [],
+ "notes": [
+  "天気の直近の実行が失敗（12/19 05:00） https://github.com/exnull0511-create/keirinbusines/actions/runs/50377242951"
+ ],
  "actions": []
 }
