@@ -163,7 +163,10 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 #board{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;flex-direction:column}
 #board .bdh{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
 #board .bdh button,#board .bdb button,.bbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px}
-#board .bdb{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
+#board .bdb{display:flex;gap:6px;flex-wrap:wrap;align-items:center;padding:8px 10px}
+#board .bdt{display:flex;gap:4px;overflow-x:auto;padding:8px 10px 0}#board .bdt button{flex:0 0 auto;border:1px solid var(--line);background:var(--card);color:var(--sub);border-radius:16px;padding:4px 10px;font-size:12px}
+#board .bdt button.has{color:var(--ink);font-weight:700}#board .bdt button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
+#board .pl{background:#c0392b!important;color:#fff!important;border-color:#c0392b!important;font-weight:800}.lk{font-size:13px;display:flex;align-items:center;gap:3px}
 #bsvg{flex:1;width:100%;touch-action:none;user-select:none;-webkit-user-select:none}.bd{cursor:grab}
 .bbtn{margin:0 0 6px;font-weight:700;background:#2f6fb5;color:#fff;border-color:#2f6fb5}
 </style>
@@ -910,76 +913,155 @@ const cntS = (o, k) => { const n = sumv(o || {}); return n ? `${(o || {})[k] || 
 const tacOf = (r, c, e) => (r.tactics || {})[c] || e.style || "";
 
 // ===== 展開ボード：バンクの上にライン順に選手を置き、指で動かせる。周回は左回り（画面では右の直線を上へ進む）=====
-const BCAND = {}, BLINES = {}, BPOS = {};
+// 時点（周回中〜ゴール）ごとに並びを保存して、順に再生できる。「ライン一緒」がオンなら、先頭を動かすとラインの後ろも付いてくる。
+// 指を離すと、近い方の走路（内・外）にピタッと寄せる（併走を作れる）。
+const BCAND = {}, BLINES = {}, BPOS = {}, BPH = {}, BOPT = {line: true};
+const PHS = ["周回中", "赤板", "打鐘", "最終ホーム", "最終バック", "ゴール"];
 const CARC = {1: ["#fff", "#000"], 2: ["#222", "#fff"], 3: ["#e53935", "#fff"], 4: ["#1e63d6", "#fff"], 5: ["#f5d300", "#000"],
   6: ["#2e9d4a", "#fff"], 7: ["#f08a1c", "#000"], 8: ["#f48fb1", "#000"], 9: ["#7b3fb3", "#fff"]};
-const BW = 360, BH = 620, CX = 180, R0 = 92, YT = 190, YB = 430;   // バンク：直線は縦、左右が半円
-// バンクの内側から少し外の線の上を、ゴール前（右の直線の上の方）から後ろへ進む位置
+const BW = 360, BH = 620, CX = 180, R0 = 92, YT = 190, YB = 430, LANE0 = R0 + 26, LANEW = 30;
+const STR = YB - YT;
+// 走路の上の位置（dist＝ゴール前から後ろへの道のり、lane＝0内・1外）→ 画面の座標
 function trackPt(dist, lane) {
-  const r = R0 + 26 + lane * 30, straight = YB - YT, arc = Math.PI * r, L = 2 * straight + 2 * arc;
+  const r = LANE0 + lane * LANEW, arc = Math.PI * r, L = 2 * STR + 2 * arc;
   let d = ((dist % L) + L) % L;
-  // 右の直線を上から下へ（＝後ろへ）
-  if (d < straight) return [CX + r, YT + d];
-  d -= straight;
+  if (d < STR) return [CX + r, YT + d];
+  d -= STR;
   if (d < arc) { const a = d / r; return [CX + r * Math.cos(a), YB + r * Math.sin(a)]; }
   d -= arc;
-  if (d < straight) return [CX - r, YB - d];
-  d -= straight;
+  if (d < STR) return [CX - r, YB - d];
+  d -= STR;
   const a = Math.PI + d / r; return [CX + r * Math.cos(a), YT + r * Math.sin(a)];
 }
+// 画面の座標 → いちばん近い走路の位置（内か外か、道のり）
+function trackProj(x, y) {
+  let r, dist, ang = null;
+  if (y >= YT && y <= YB) { if (x >= CX) { r = x - CX; dist = y - YT; } else { r = CX - x; dist = null; } }
+  else if (y > YB) { r = Math.hypot(x - CX, y - YB); ang = Math.atan2(y - YB, x - CX); if (ang < 0) ang = x >= CX ? 0 : Math.PI; }
+  else { r = Math.hypot(x - CX, y - YT); ang = Math.atan2(y - YT, x - CX); if (ang < 0) ang += 2 * Math.PI; if (ang < Math.PI) ang = x >= CX ? 2 * Math.PI : Math.PI; }
+  const lane = r < LANE0 + LANEW / 2 ? 0 : 1, rl = LANE0 + lane * LANEW, arc = Math.PI * rl;
+  if (ang === null) dist = x >= CX ? y - YT : STR + arc + (YB - y);
+  else if (y > YB) dist = STR + ang * rl;
+  else dist = 2 * STR + arc + (ang - Math.PI) * rl;
+  return {lane, dist, far: Math.abs(r - rl) > 45};
+}
+const curPos = rid => BPOS[rid][PHS[BPH[rid]]];
 function boardLayout(rid, order) {
   const pos = {}; let dist = 30;
   for (const l of order) { for (const c of l) { pos[c] = trackPt(dist, 0); dist += 40; } dist += 30; }
-  BPOS[rid] = pos;
+  BPOS[rid][PHS[BPH[rid]]] = pos;
 }
 function boardOpen(rid) {
-  if (!BPOS[rid]) boardLayout(rid, BLINES[rid].lines);
+  if (!BPOS[rid]) { BPOS[rid] = {}; BPH[rid] = 0; boardLayout(rid, BLINES[rid].lines); }
   let ov = document.getElementById("board");
   if (!ov) { ov = document.createElement("div"); ov.id = "board"; document.body.appendChild(ov); }
   ov.dataset.rid = rid; ov.style.display = "flex"; document.body.style.overflow = "hidden";
   boardDraw();
 }
-function boardClose() { document.getElementById("board").style.display = "none"; document.body.style.overflow = ""; }
+function boardClose() { BPLAY = false; document.getElementById("board").style.display = "none"; document.body.style.overflow = ""; }
 function boardSet(key) {
   const rid = document.getElementById("board").dataset.rid;
   const o = key === "並" ? BLINES[rid].lines : ((BCAND[rid] || []).find(c => c.key === key) || {}).order;
   if (o) { boardLayout(rid, o); boardDraw(); }
 }
+// 時点を切り替える。まだ作っていない時点なら、ひとつ前の時点の並びを写して始める
+function boardPhase(i) {
+  const rid = document.getElementById("board").dataset.rid, P = BPOS[rid];
+  BPH[rid] = i;
+  if (!P[PHS[i]]) { let j = i - 1; while (j >= 0 && !P[PHS[j]]) j--; P[PHS[i]] = JSON.parse(JSON.stringify(P[PHS[Math.max(j, 0)]])); }
+  boardDraw();
+}
+function boardClear() {
+  const rid = document.getElementById("board").dataset.rid, i = BPH[rid];
+  if (i === 0) return;
+  delete BPOS[rid][PHS[i]]; boardPhase(i);
+}
+// 再生：作った時点を順に、なめらかに動かす
+let BPLAY = false;
+function boardPlay() {
+  const ov = document.getElementById("board"), rid = ov.dataset.rid, P = BPOS[rid];
+  const seq = PHS.filter(ph => P[ph]);
+  if (seq.length < 2) { alert("2つ以上の時点を作ると再生できます"); return; }
+  BPLAY = true; BPH[rid] = 0; boardDraw();
+  const svg = document.getElementById("bsvg"), lab = document.getElementById("bphl");
+  let k = 0, t0 = null;
+  const step = ts => {
+    if (!BPLAY) return;
+    if (t0 === null) t0 = ts;
+    const t = Math.min(1, (ts - t0) / 1100), A = P[seq[k]], B = P[seq[k + 1]], e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    lab.textContent = t < 0.5 ? seq[k] : seq[k + 1];
+    svg.querySelectorAll(".bd").forEach(g => {
+      const c = g.dataset.c, a = A[c] || B[c], b = B[c] || a;
+      g.setAttribute("transform", `translate(${a[0] + (b[0] - a[0]) * e},${a[1] + (b[1] - a[1]) * e})`);
+    });
+    if (t >= 1) {
+      k++; t0 = null;
+      if (k >= seq.length - 1) { BPLAY = false; BPH[rid] = PHS.indexOf(seq[seq.length - 1]); setTimeout(boardDraw, 600); return; }
+      setTimeout(() => requestAnimationFrame(step), 350); return;
+    }
+    requestAnimationFrame(step);
+  };
+  setTimeout(() => requestAnimationFrame(step), 300);
+}
 function boardDraw() {
-  const ov = document.getElementById("board"), rid = ov.dataset.rid, B = BLINES[rid], pos = BPOS[rid];
+  const ov = document.getElementById("board"), rid = ov.dataset.rid, B = BLINES[rid], pos = curPos(rid), ph = BPH[rid];
   const lineOf = {}; B.lines.forEach((l, i) => l.forEach(c => lineOf[c] = i));
   const LC = ["#c0392b", "#2f6fb5", "#2e9d4a", "#8e44ad", "#d68910", "#555"];
   const arcPath = r => `M${CX + r},${YT} L${CX + r},${YB} A${r},${r} 0 0 1 ${CX - r},${YB} L${CX - r},${YT} A${r},${r} 0 0 1 ${CX + r},${YT} Z`;
   const riders = Object.entries(pos).map(([c, [x, y]]) => {
     const e = B.ent[c] || {}, [bg, fg] = CARC[c] || ["#999", "#fff"], lc = LC[lineOf[c] % LC.length];
+    // 名前は、内の走路ならバンクの内側へ、外の走路なら外側へ出す（併走で重ならないように）
+    const pj = trackProj(x, y), outward = x > CX, out = pj.far ? outward : (pj.lane === 1 ? outward : !outward);
     return `<g class="bd" data-c="${c}" transform="translate(${x},${y})"><circle r="16" fill="${bg}" stroke="${lc}" stroke-width="4"/>
       <text y="6" text-anchor="middle" font-size="17" font-weight="800" fill="${fg}">${c}</text>
-      <text x="${x > CX ? 21 : -21}" y="5" text-anchor="${x > CX ? "start" : "end"}" font-size="12" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc((e.name || "").split(" ")[0])}</text></g>`;
+      <text x="${out ? 21 : -21}" y="5" text-anchor="${out ? "start" : "end"}" font-size="12" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc((e.name || "").split(" ")[0])}</text></g>`;
   }).join("");
+  const P = BPOS[rid];
+  const tabs = PHS.map((p, i) => `<button class="${i === ph ? "on" : ""}${P[p] ? " has" : ""}" onclick="boardPhase(${i})">${p}</button>`).join("");
   const btns = [["並", "並び予想"], ...(BCAND[rid] || []).map(c => [c.key, c.title])].map(([k, t]) => `<button onclick="boardSet('${k}')">${t}</button>`).join("");
   ov.innerHTML = `<div class="bdh"><b>${esc(B.title)} 展開ボード</b><button onclick="boardClose()">閉じる ✕</button></div>
-    <div class="bdb">${btns}</div>
+    <div class="bdt">${tabs}</div>
+    <div class="bdb"><button class="pl" onclick="boardPlay()">▶ 再生</button><label class="lk"><input type="checkbox" ${BOPT.line ? "checked" : ""} onchange="BOPT.line=this.checked"> ライン一緒</label>${ph ? `<button onclick="boardClear()">この時点をやり直す</button>` : ""}</div>
     <svg id="bsvg" viewBox="0 0 ${BW} ${BH}" preserveAspectRatio="xMidYMid meet">
-      <path d="${arcPath(R0 + 52)}" fill="#c9b79c" opacity=".55"/><path d="${arcPath(R0 + 8)}" fill="var(--bg)" stroke="#999" stroke-width="1"/>
+      <path d="${arcPath(R0 + 82)}" fill="#c9b79c" opacity=".55"/><path d="${arcPath(R0 + 8)}" fill="var(--bg)" stroke="#999" stroke-width="1"/>
       <path d="${arcPath(R0)}" fill="#7fae6c" opacity=".55"/>
-      <line x1="${CX + R0 + 8}" y1="${YT + 10}" x2="${CX + R0 + 52}" y2="${YT + 10}" stroke="#e53935" stroke-width="3"/>
-      <text x="${CX + R0 + 30}" y="${YT + 2}" text-anchor="middle" font-size="11" fill="#e53935" font-weight="700">ゴール</text>
-      <text x="${CX}" y="${YT + 70}" text-anchor="middle" font-size="12" fill="var(--sub)">左回り：右の直線を上へ</text>
-      <text x="${CX}" y="${(YT + YB) / 2}" text-anchor="middle" font-size="12" fill="var(--sub)">選手を指で動かせます</text>
+      <path d="${arcPath(LANE0 + LANEW / 2)}" fill="none" stroke="#fff" stroke-width="1" stroke-dasharray="4 5" opacity=".8"/>
+      <line x1="${CX + R0 + 8}" y1="${YT + 10}" x2="${CX + R0 + 82}" y2="${YT + 10}" stroke="#e53935" stroke-width="3"/>
+      <text x="${CX + R0 + 45}" y="${YT + 2}" text-anchor="middle" font-size="11" fill="#e53935" font-weight="700">ゴール</text>
+      <text id="bphl" x="${CX}" y="${(YT + YB) / 2 - 8}" text-anchor="middle" font-size="22" font-weight="800" fill="var(--ink)" opacity=".75">${PHS[ph]}</text>
+      <text x="${CX}" y="${(YT + YB) / 2 + 18}" text-anchor="middle" font-size="11" fill="var(--sub)">左回り：右の直線を上へ</text>
       ${riders}</svg>
-    <div class="s" style="padding:0 10px 8px">丸の縁の色＝同じライン。上のボタンで並び予想や、よくある隊列（突っ張り先行・切って先行など）に置き直し。</div>`;
+    <div class="s" style="padding:0 10px 8px">時点のタブを選んで並べ、▶再生で順に動かせます。指を離すと内・外の近い走路に寄ります。下のボタンで置き直し：</div>
+    <div class="bdb" style="padding-top:0">${btns}</div>`;
   const svg = document.getElementById("bsvg");
-  let drag = null;
+  let drag = null, start = null, grp = [];
   const pt = ev => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
   svg.querySelectorAll(".bd").forEach(g => g.addEventListener("pointerdown", ev => {
-    drag = g; g.setPointerCapture(ev.pointerId); svg.appendChild(g); ev.preventDefault();
+    if (BPLAY) return;
+    drag = g; g.setPointerCapture(ev.pointerId); ev.preventDefault();
+    const c = +g.dataset.c, L = B.lines.find(l => l.includes(c)) || [c];
+    // ライン一緒：先頭を動かしたらライン全員、番手以降ならその選手から後ろ
+    grp = BOPT.line ? L.slice(L.indexOf(c)) : [c];
+    start = {p: pt(ev), o: Object.fromEntries(grp.map(k => [k, [...pos[k]]]))};
+    grp.forEach(k => svg.appendChild(svg.querySelector(`.bd[data-c="${k}"]`)));
   }));
   svg.addEventListener("pointermove", ev => {
     if (!drag) return;
-    const p = pt(ev), x = Math.max(16, Math.min(BW - 16, p.x)), y = Math.max(16, Math.min(BH - 16, p.y));
-    drag.setAttribute("transform", `translate(${x},${y})`); pos[drag.dataset.c] = [x, y];
+    const p = pt(ev), dx = p.x - start.p.x, dy = p.y - start.p.y;
+    grp.forEach(k => {
+      const x = Math.max(16, Math.min(BW - 16, start.o[k][0] + dx)), y = Math.max(16, Math.min(BH - 16, start.o[k][1] + dy));
+      pos[k] = [x, y]; svg.querySelector(`.bd[data-c="${k}"]`).setAttribute("transform", `translate(${x},${y})`);
+    });
   });
-  const up = () => { drag = null; };
+  const up = () => {
+    if (!drag) return;
+    // 走路に寄せる。ライン一緒なら、動かした選手の後ろに同じ走路で並べ直す
+    const head = grp[0], pj = trackProj(...pos[head]);
+    if (!pj.far) {
+      grp.forEach((k, i) => { pos[k] = trackPt(pj.dist + i * 40, pj.lane); });
+    }
+    drag = null; boardDraw();
+  };
   svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
 }
 function raceView(r) {
