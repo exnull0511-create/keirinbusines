@@ -160,6 +160,12 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .fw{margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:default}.fi{display:flex;gap:8px;font-size:12.5px;line-height:1.55;padding:3px 0;border-top:1px dashed var(--line)}.fi:first-child{border-top:0}
 .fk{flex:0 0 74px;font-weight:800;color:var(--sub);font-size:12px}.ft{flex:1}.fsrc{font-size:10.5px;color:var(--sub);border:1px solid var(--line);border-radius:4px;padding:0 4px;margin-left:5px;white-space:nowrap}
 .fwarn{font-size:12px;color:#c0392b;margin-bottom:4px}.fm{margin-top:5px;font-size:12px}.fm summary{color:var(--acc);font-weight:700;cursor:pointer}.fm div{padding:2px 0;color:var(--sub)}.fnote{font-size:11px;color:var(--sub);margin-top:5px}
+#board{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;flex-direction:column}
+#board .bdh{display:flex;justify-content:space-between;align-items:center;padding:10px;border-bottom:1px solid var(--line)}
+#board .bdh button,#board .bdb button,.bbtn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:5px 10px;font-size:13px}
+#board .bdb{display:flex;gap:6px;flex-wrap:wrap;padding:8px 10px}
+#bsvg{flex:1;width:100%;touch-action:none;user-select:none;-webkit-user-select:none}.bd{cursor:grab}
+.bbtn{margin:0 0 6px;font-weight:700;background:#2f6fb5;color:#fff;border-color:#2f6fb5}
 </style>
 </head>
 <body>
@@ -880,6 +886,7 @@ function flowHtml(r, lp, ent) {
     return Object.entries(adj).map(([c, q]) => [c, Math.min(0.98, q.v * 3 / sm), q]).sort((a, b) => b[1] - a[1]);
   };
   const tsuTxt = tsu === null ? "記録が少ない" : tsu >= 0.5 ? "突っ張る派" : tsu <= 0.25 ? "引く派" : "五分";
+  BCAND[r.race_id] = cand.map(o => ({key: o.key, title: o.title, order: o.order}));
   const cards = cand.map(o => `<div class="tc"><div class="tch"><b>${o.key}</b> ${o.title}</div><div class="s">${o.cond}</div>
     <div class="tq">最終バックの隊列　<span class="s">前→</span>${o.order.map(seq).join('<span class="ar">｜</span>')}</div>
     <div class="sp"><span class="kl">3着内</span>${scen(o).map(([c, v, q]) => `<span class="spc${v - q.base > 0.08 ? " up2" : q.base - v > 0.08 ? " dn2" : ""}"><span class="no">${c}</span>${nm(c)} ${Math.round(v * 100)}%</span>`).join("")}</div>${body(o)}</div>`).join("");
@@ -901,6 +908,80 @@ function flowHtml(r, lp, ent) {
 }
 const cntS = (o, k) => { const n = sumv(o || {}); return n ? `${(o || {})[k] || 0}/${n}` : ""; };
 const tacOf = (r, c, e) => (r.tactics || {})[c] || e.style || "";
+
+// ===== 展開ボード：バンクの上にライン順に選手を置き、指で動かせる。周回は左回り（画面では右の直線を上へ進む）=====
+const BCAND = {}, BLINES = {}, BPOS = {};
+const CARC = {1: ["#fff", "#000"], 2: ["#222", "#fff"], 3: ["#e53935", "#fff"], 4: ["#1e63d6", "#fff"], 5: ["#f5d300", "#000"],
+  6: ["#2e9d4a", "#fff"], 7: ["#f08a1c", "#000"], 8: ["#f48fb1", "#000"], 9: ["#7b3fb3", "#fff"]};
+const BW = 360, BH = 620, CX = 180, R0 = 92, YT = 190, YB = 430;   // バンク：直線は縦、左右が半円
+// バンクの内側から少し外の線の上を、ゴール前（右の直線の上の方）から後ろへ進む位置
+function trackPt(dist, lane) {
+  const r = R0 + 26 + lane * 30, straight = YB - YT, arc = Math.PI * r, L = 2 * straight + 2 * arc;
+  let d = ((dist % L) + L) % L;
+  // 右の直線を上から下へ（＝後ろへ）
+  if (d < straight) return [CX + r, YT + d];
+  d -= straight;
+  if (d < arc) { const a = d / r; return [CX + r * Math.cos(a), YB + r * Math.sin(a)]; }
+  d -= arc;
+  if (d < straight) return [CX - r, YB - d];
+  d -= straight;
+  const a = Math.PI + d / r; return [CX + r * Math.cos(a), YT + r * Math.sin(a)];
+}
+function boardLayout(rid, order) {
+  const pos = {}; let dist = 30;
+  for (const l of order) { for (const c of l) { pos[c] = trackPt(dist, 0); dist += 40; } dist += 30; }
+  BPOS[rid] = pos;
+}
+function boardOpen(rid) {
+  if (!BPOS[rid]) boardLayout(rid, BLINES[rid].lines);
+  let ov = document.getElementById("board");
+  if (!ov) { ov = document.createElement("div"); ov.id = "board"; document.body.appendChild(ov); }
+  ov.dataset.rid = rid; ov.style.display = "flex"; document.body.style.overflow = "hidden";
+  boardDraw();
+}
+function boardClose() { document.getElementById("board").style.display = "none"; document.body.style.overflow = ""; }
+function boardSet(key) {
+  const rid = document.getElementById("board").dataset.rid;
+  const o = key === "並" ? BLINES[rid].lines : ((BCAND[rid] || []).find(c => c.key === key) || {}).order;
+  if (o) { boardLayout(rid, o); boardDraw(); }
+}
+function boardDraw() {
+  const ov = document.getElementById("board"), rid = ov.dataset.rid, B = BLINES[rid], pos = BPOS[rid];
+  const lineOf = {}; B.lines.forEach((l, i) => l.forEach(c => lineOf[c] = i));
+  const LC = ["#c0392b", "#2f6fb5", "#2e9d4a", "#8e44ad", "#d68910", "#555"];
+  const arcPath = r => `M${CX + r},${YT} L${CX + r},${YB} A${r},${r} 0 0 1 ${CX - r},${YB} L${CX - r},${YT} A${r},${r} 0 0 1 ${CX + r},${YT} Z`;
+  const riders = Object.entries(pos).map(([c, [x, y]]) => {
+    const e = B.ent[c] || {}, [bg, fg] = CARC[c] || ["#999", "#fff"], lc = LC[lineOf[c] % LC.length];
+    return `<g class="bd" data-c="${c}" transform="translate(${x},${y})"><circle r="16" fill="${bg}" stroke="${lc}" stroke-width="4"/>
+      <text y="6" text-anchor="middle" font-size="17" font-weight="800" fill="${fg}">${c}</text>
+      <text x="${x > CX ? 21 : -21}" y="5" text-anchor="${x > CX ? "start" : "end"}" font-size="12" font-weight="700" fill="var(--ink)" stroke="var(--bg)" stroke-width="3" paint-order="stroke">${esc((e.name || "").split(" ")[0])}</text></g>`;
+  }).join("");
+  const btns = [["並", "並び予想"], ...(BCAND[rid] || []).map(c => [c.key, c.title])].map(([k, t]) => `<button onclick="boardSet('${k}')">${t}</button>`).join("");
+  ov.innerHTML = `<div class="bdh"><b>${esc(B.title)} 展開ボード</b><button onclick="boardClose()">閉じる ✕</button></div>
+    <div class="bdb">${btns}</div>
+    <svg id="bsvg" viewBox="0 0 ${BW} ${BH}" preserveAspectRatio="xMidYMid meet">
+      <path d="${arcPath(R0 + 52)}" fill="#c9b79c" opacity=".55"/><path d="${arcPath(R0 + 8)}" fill="var(--bg)" stroke="#999" stroke-width="1"/>
+      <path d="${arcPath(R0)}" fill="#7fae6c" opacity=".55"/>
+      <line x1="${CX + R0 + 8}" y1="${YT + 10}" x2="${CX + R0 + 52}" y2="${YT + 10}" stroke="#e53935" stroke-width="3"/>
+      <text x="${CX + R0 + 30}" y="${YT + 2}" text-anchor="middle" font-size="11" fill="#e53935" font-weight="700">ゴール</text>
+      <text x="${CX}" y="${YT + 70}" text-anchor="middle" font-size="12" fill="var(--sub)">左回り：右の直線を上へ</text>
+      <text x="${CX}" y="${(YT + YB) / 2}" text-anchor="middle" font-size="12" fill="var(--sub)">選手を指で動かせます</text>
+      ${riders}</svg>
+    <div class="s" style="padding:0 10px 8px">丸の縁の色＝同じライン。上のボタンで並び予想や、よくある隊列（突っ張り先行・切って先行など）に置き直し。</div>`;
+  const svg = document.getElementById("bsvg");
+  let drag = null;
+  const pt = ev => { const p = svg.createSVGPoint(); p.x = ev.clientX; p.y = ev.clientY; return p.matrixTransform(svg.getScreenCTM().inverse()); };
+  svg.querySelectorAll(".bd").forEach(g => g.addEventListener("pointerdown", ev => {
+    drag = g; g.setPointerCapture(ev.pointerId); svg.appendChild(g); ev.preventDefault();
+  }));
+  svg.addEventListener("pointermove", ev => {
+    if (!drag) return;
+    const p = pt(ev), x = Math.max(16, Math.min(BW - 16, p.x)), y = Math.max(16, Math.min(BH - 16, p.y));
+    drag.setAttribute("transform", `translate(${x},${y})`); pos[drag.dataset.c] = [x, y];
+  });
+  const up = () => { drag = null; };
+  svg.addEventListener("pointerup", up); svg.addEventListener("pointercancel", up);
+}
 function raceView(r) {
   const ent = Object.fromEntries(r.entries.map(e => [e.car, e]));
   { const sc = r.entries.map(e => e.score).filter(v => typeof v === "number"); CURFIELD = sc.length ? sc.reduce((a, b) => a + b, 0) / sc.length : null; }
@@ -911,7 +992,8 @@ function raceView(r) {
   const lp = lines.map(l => [l, l.reduce((a, c) => a + (sp[c] || 0), 0)]).sort((a, b) => b[1] - a[1]);
   const sname = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   // ① S力の比較と並び予想（周回中の並び。1位が前受け）
-  const nar = `<div class="sec2"><h3>並び予想<span>S力順・上が前</span></h3>` +
+  BLINES[r.race_id] = {lines: lp.map(([l]) => l), ent, title: `${r.venue} ${r.race_no}R`};
+  const nar = `<div class="sec2"><h3>並び予想<span>S力順・上が前</span></h3><button class="bbtn" onclick="boardOpen('${r.race_id}')">展開ボードで動かす ▶</button>` +
     lp.map(([l, v], i) => `<div class="nb${i ? "" : " top"}"><span class="nbh">${i + 1}位</span><span class="nbl">${l.map(c =>
       `<span class="nbc"><span class="no">${c}</span>${sname(c)}${String(c) === String(stop) ? '<span class="sh">S</span>' : ""}</span>`).join('<span class="ar">›</span>')}${l.length === 1 ? '<span class="s">（単）</span>' : ""}</span><span class="nbp">${Math.round(v * 100)}%</span></div>`).join("") +
     `<div class="s">％＝そのラインがSを取る見込み（選手のS力×今日の車番）。1位が前受けの想定（過去の検証で前受けラインの的中はS級61%）。S＝S本命。</div></div>`;
@@ -923,7 +1005,8 @@ function raceView(r) {
       ${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}</div><div class="hide kbox">${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   // ④ オッズ・展開・買い目はその下
-  return resultHtml(r, ent) + nar + flowHtml(r, lp, ent) + riders +
+  flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
+  return resultHtml(r, ent) + nar + riders +
     `<div class="sec2"><h3>オッズと買い目</h3>${movesHtml(r, ent)}${betPanel(r)}</div>`;
 }
 // 今日の戦力：土台の力（長い期間）×調子（直近）×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
