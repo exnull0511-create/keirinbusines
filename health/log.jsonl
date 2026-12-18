@@ -1084,3 +1084,4 @@
 {"checked_at": "2026-12-18T23:25:53+09:00", "ok": false, "problems": ["前日のオッズ記録の取りこぼし: 締切3分以内の記録があるのは50/60レース（記録なしの例 22:15 小倉6R、22:25 四日市6R、22:35 小倉7R、22:45 四日市7R、22:55 小倉8R、23:05 四日市8R）"], "notes": ["最新のオッズ記録: 23:22（4分前）", "前日 2026-12-17: 60レース中 締切3分以内の記録50・推奨の判定50"], "actions": []}
 {"checked_at": "2026-12-19T00:45:50+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2026-12-19T05:31:50+09:00", "ok": true, "problems": [], "notes": ["天気の直近の実行が失敗（12/19 05:00） https://github.com/exnull0511-create/keirinbusines/actions/runs/50377242951"], "actions": []}
+{"checked_at": "2026-12-19T08:00:27+09:00", "ok": true, "problems": [], "notes": ["天気の直近の実行が失敗（12/19 05:00） https://github.com/exnull0511-create/keirinbusines/actions/runs/50377242951"], "actions": ["毎朝の収集を起動"]}
