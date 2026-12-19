@@ -229,11 +229,11 @@
   },
   "B_10-300倍_期待値1.1": {
    "total": {
-    "races": 266,
-    "bets": 433,
+    "races": 272,
+    "bets": 443,
     "hits": 5,
     "payout": 4700,
-    "roi": 10.9
+    "roi": 10.6
    },
    "months": {
     "2026-11": {
@@ -243,20 +243,20 @@
      "roi": 13.7
     },
     "2026-12": {
-     "bets": 194,
+     "bets": 204,
      "hits": 2,
      "payout": 1430,
-     "roi": 7.4
+     "roi": 7.0
     }
    },
    "drift": {
     "total": {
-     "bets": 403,
-     "ratio_mean": 0.919,
-     "ratio_median": 0.997,
-     "down": 0.509,
-     "ev_final_mean": 1.061,
-     "keep": 0.561,
+     "bets": 413,
+     "ratio_mean": 0.917,
+     "ratio_median": 0.991,
+     "down": 0.513,
+     "ev_final_mean": 1.057,
+     "keep": 0.557,
      "threshold": 1.1
     },
     "days": {
@@ -520,6 +520,15 @@
       "ev_final_mean": 0.98,
       "keep": 0.667,
       "threshold": 1.1
+     },
+     "2026-12-19": {
+      "bets": 10,
+      "ratio_mean": 0.811,
+      "ratio_median": 0.811,
+      "down": 0.7,
+      "ev_final_mean": 0.918,
+      "keep": 0.4,
+      "threshold": 1.1
      }
     }
    },
@@ -731,11 +740,11 @@
   },
   "D_Bから見放された目を除く": {
    "total": {
-    "races": 156,
-    "bets": 226,
+    "races": 162,
+    "bets": 236,
     "hits": 4,
     "payout": 3000,
-    "roi": 13.3
+    "roi": 12.7
    },
    "months": {
     "2026-11": {
@@ -745,20 +754,20 @@
      "roi": 21.5
     },
     "2026-12": {
-     "bets": 153,
+     "bets": 163,
      "hits": 2,
      "payout": 1430,
-     "roi": 9.3
+     "roi": 8.8
     }
    },
    "drift": {
     "total": {
-     "bets": 226,
-     "ratio_mean": 0.902,
-     "ratio_median": 0.993,
-     "down": 0.513,
-     "ev_final_mean": 1.039,
-     "keep": 0.549,
+     "bets": 236,
+     "ratio_mean": 0.898,
+     "ratio_median": 0.981,
+     "down": 0.521,
+     "ev_final_mean": 1.034,
+     "keep": 0.542,
      "threshold": 1.1
     },
     "days": {
@@ -986,6 +995,15 @@
       "ev_final_mean": 0.98,
       "keep": 0.667,
       "threshold": 1.1
+     },
+     "2026-12-19": {
+      "bets": 10,
+      "ratio_mean": 0.811,
+      "ratio_median": 0.811,
+      "down": 0.7,
+      "ev_final_mean": 0.918,
+      "keep": 0.4,
+      "threshold": 1.1
      }
     }
    },
@@ -1026,11 +1044,11 @@
   },
   "E_直前に下がり始めた目": {
    "total": {
-    "races": 1517,
-    "bets": 10156,
-    "hits": 160,
-    "payout": 734520,
-    "roi": 72.3
+    "races": 1577,
+    "bets": 10539,
+    "hits": 161,
+    "payout": 740460,
+    "roi": 70.3
    },
    "months": {
     "2026-11": {
@@ -1040,17 +1058,17 @@
      "roi": 58.4
     },
     "2026-12": {
-     "bets": 7033,
-     "hits": 114,
-     "payout": 552240,
-     "roi": 78.5
+     "bets": 7416,
+     "hits": 115,
+     "payout": 558180,
+     "roi": 75.3
     }
    },
    "drift": {
     "total": {
-     "bets": 10143,
+     "bets": 10526,
      "ratio_mean": 1.014,
-     "ratio_median": 1.056,
+     "ratio_median": 1.057,
      "down": 0.349,
      "ev_final_mean": 0.0,
      "keep": 0.0,
@@ -1281,10 +1299,27 @@
       "ev_final_mean": 0.0,
       "keep": 0.0,
       "threshold": 1.0
+     },
+     "2026-12-19": {
+      "bets": 383,
+      "ratio_mean": 1.025,
+      "ratio_median": 1.073,
+      "down": 0.352,
+      "ev_final_mean": 0.0,
+      "keep": 0.0,
+      "threshold": 1.0
      }
     }
    },
    "hits": [
+    {
+     "date": "2026-12-19",
+     "venue": "豊橋",
+     "race_no": 7,
+     "combo": "3-5-1",
+     "odds_at_log": 57.6,
+     "payout": 5940
+    },
     {
      "date": "2026-12-18",
      "venue": "西武園",
@@ -1676,28 +1711,20 @@
      "combo": "2-3-6",
      "odds_at_log": 80.1,
      "payout": 9520
-    },
-    {
-     "date": "2026-12-10",
-     "venue": "松阪",
-     "race_no": 1,
-     "combo": "5-2-3",
-     "odds_at_log": 24.7,
-     "payout": 810
     }
    ]
   },
   "G_番手人気の先頭・3番手頭": {
    "total": {
-    "races": 12,
-    "bets": 14,
+    "races": 13,
+    "bets": 15,
     "hits": 0,
     "payout": 0,
     "roi": 0.0
    },
    "months": {
     "2026-12": {
-     "bets": 14,
+     "bets": 15,
      "hits": 0,
      "payout": 0,
      "roi": 0.0
@@ -1705,10 +1732,10 @@
    },
    "drift": {
     "total": {
-     "bets": 14,
-     "ratio_mean": 0.861,
-     "ratio_median": 0.906,
-     "down": 0.714,
+     "bets": 15,
+     "ratio_mean": 0.849,
+     "ratio_median": 0.898,
+     "down": 0.733,
      "ev_final_mean": 0.0,
      "keep": 0.0,
      "threshold": 1.0
@@ -1776,11 +1803,20 @@
       "ev_final_mean": 0.0,
       "keep": 0.0,
       "threshold": 1.0
+     },
+     "2026-12-19": {
+      "bets": 1,
+      "ratio_mean": 0.681,
+      "ratio_median": 0.681,
+      "down": 1.0,
+      "ev_final_mean": 0.0,
+      "keep": 0.0,
+      "threshold": 1.0
      }
     }
    },
    "hits": []
   }
  },
- "generated_at": "2026-12-19T10:13:38+09:00"
+ "generated_at": "2026-12-20T08:08:14+09:00"
 }
