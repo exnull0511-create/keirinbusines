@@ -22,6 +22,7 @@
        今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
     "prev": {選手名: [meet と同じ形＋"venue"]}   今節のレースがまだ無い選手（初日など）の前節（直近60日で一番新しい開催）のレース
    オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
+   "races_upto"＝作った時に手元にあった過去のレースの最新日。前日分（collect-daily）が後から届いたら、オッズ監視が作り直す。
   手元で試す: python -m ai.assist pairs --data DIR --date 2026-12-03
 """
 import argparse
@@ -234,7 +235,9 @@ def build_pairs(data, d, todays):
     except Exception as e:
         print(f"! 戦力の作成に失敗 {e}", flush=True)
         power, tenkai = {}, {}
-    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "prev": prev, "meet_summary": summ, "lead": lead,
+    # 作った時点で手元にあった一番新しい過去のレースの日付（オッズ監視が、前日分の到着後に作り直すかを決めるのに使う）
+    upto = max((f.name[:10] for f in (data / "races").glob("*/*.jsonl.gz") if f.name[:10] < d.isoformat()), default="")
+    p.write_text(json.dumps({"date": d.isoformat(), "races_upto": upto, "races": out, "meet": meet, "prev": prev, "meet_summary": summ, "lead": lead,
                              "power": power, "tenkai": tenkai}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 

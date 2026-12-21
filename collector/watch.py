@@ -159,6 +159,22 @@ def standby(data, why):
     return "morning"
 
 
+def assist_stale(data, d):
+    """予想アシスト用データ（assist/当日.json）を作る（作り直す）必要があるか。
+    無い、または前日のレースファイルが手元にあるのに、それより前の状態で作られていたら True"""
+    p = data / "assist" / f"{d.isoformat()}.json"
+    if not p.exists():
+        return True
+    y = d - timedelta(days=1)
+    if not (data / "races" / str(y.year) / f"{y.isoformat()}.jsonl.gz").exists():
+        return False   # 前日分がまだ届いていない。届くまで待つ
+    try:
+        up = json.loads(p.read_text(encoding="utf-8")).get("races_upto") or ""
+    except Exception:
+        return True
+    return up < y.isoformat()
+
+
 def dispatch_next():
     gh_api("/actions/workflows/odds-watch.yml/dispatches", "POST", {"ref": os.environ.get("GITHUB_REF_NAME") or "main"})
 
@@ -436,6 +452,7 @@ def main(argv=None):
         finally:
             ai.update(ready=True, busy=False, at=time.time())
 
+    asst = {"busy": False, "at": time.time(), "run": None}   # 予想アシスト用データの作り直し
     if todo:
         # 採点は数分かかるので、先に出走表だけ保存しておく（選手カルテの「今日のレース」が朝から見られるように）
         if not (a.data / "live" / f"{d.isoformat()}.json.gz").exists():
@@ -446,14 +463,21 @@ def main(argv=None):
                 print("  ! 出走表の先行保存に失敗", e, flush=True)
         threading.Thread(target=_score, daemon=True).start()
         # 予想アシスト用：ライン内の連係と、同じレースの相手との対戦成績（過去のレースを読むので背景で）
-        if not (a.data / "assist" / f"{d.isoformat()}.json").exists():
-            def _pairs():
-                try:
-                    from ai.assist import build_pairs
-                    build_pairs(a.data, d, list(R.values()))
-                    print(now_jst().strftime("%H:%M"), "連係・対戦の実績を保存", flush=True)
-                except Exception as e:
-                    print("  ! 連係・対戦の実績の作成に失敗", e, flush=True)
+        # 前日分の結果（collect-daily）がまだ届いていない朝に作ると、今節の記録が初日だけになる。
+        # 届いたら（保存のたびに data を取り込むので、その後に気づける）作り直す
+        def _pairs():
+            asst["busy"] = True
+            try:
+                from ai.assist import build_pairs
+                build_pairs(a.data, d, list(R.values()))
+                print(now_jst().strftime("%H:%M"), "連係・対戦の実績・今節の記録を保存", flush=True)
+            except Exception as e:
+                print("  ! 連係・対戦の実績の作成に失敗", e, flush=True)
+            finally:
+                asst["busy"] = False
+        asst["run"] = _pairs
+        if assist_stale(a.data, d):
+            asst["at"] = time.time()
             threading.Thread(target=_pairs, daemon=True).start()
     folder = a.data / "odds_ts" / d.isoformat()
     folder.mkdir(parents=True, exist_ok=True)
@@ -469,6 +493,12 @@ def main(argv=None):
         if all(x["done"] and not res_pending(x) for x in todo.values()):
             break
         el = job_minutes()
+        # 予想アシスト用データが前日分の結果より前に作られていたら、届いた後に作り直す（10分ごとに確認）
+        if asst["run"] and not asst["busy"] and time.time() - asst["at"] >= 600:
+            asst["at"] = time.time()
+            if assist_stale(a.data, d):
+                print(now_jst().strftime("%H:%M"), "前日分の結果が届いたので、予想アシスト用データ（今節の記録）を作り直す", flush=True)
+                threading.Thread(target=asst["run"], daemon=True).start()
         # 採点に入っていない締切前のレースがあれば、30分ごとに採点し直す（入っていないと推奨の判定ができない）
         if ai["ready"] and not ai["busy"] and time.time() - ai["at"] >= RESCORE_EVERY * 60:
             miss = [rid for rid, x in todo.items() if not x["done"] and rid not in ai["fac"]
