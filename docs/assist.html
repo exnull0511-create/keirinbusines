@@ -38,6 +38,13 @@ a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .bp button{font:inherit;padding:6px 14px;border-radius:8px;border:0;background:var(--acc);color:var(--bg);font-weight:700}
 table.bt{width:100%;border-collapse:collapse;font-size:12px;margin:6px 0}table.bt td,table.bt th{border-bottom:1px solid var(--line);padding:3px;text-align:right}
 table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color:var(--warn);font-weight:700}tr.bad td{color:var(--sub)}
+.mkt{margin:4px 0 8px;padding:6px 8px;border:1px solid var(--line);border-radius:8px}
+.mkt details{border-top:1px dashed var(--line)}.mkt details:first-of-type{border-top:0}
+.mkt summary{display:flex;align-items:center;gap:6px;padding:6px 0;cursor:pointer;list-style:none;font-size:13px}.mkt summary::-webkit-details-marker{display:none}
+.mkt .mtl{flex:0 0 auto}.mkt .mtt{flex:1;min-width:0}.mkt .mtb{flex:0 0 64px;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.mkt .mtb i{display:block;height:100%;background:var(--acc)}.mkt .mtp{flex:0 0 40px;text-align:right;font-weight:700}
+.mkt .mtc{font-size:12px;padding:0 0 8px}.mkt .mtc span{display:inline-block;margin:2px 8px 2px 0}.mkt .hot{color:var(--good);font-weight:700}
+.mkt button{font:inherit;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--card);color:var(--acc)}
 .rec2{border-bottom:1px dashed var(--line);padding:6px 0;font-size:13px}.rec2 .h{display:flex;justify-content:space-between}
 .race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
 .rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
@@ -708,6 +715,52 @@ function movesHtml(r, ent) {
   return `<div class="mv"><div class="s">オッズの動き（締切${m.base_min}分前→${m.now_min}分前、${esc(m.now_at)}時点）1着の見込み</div><div>${rs}</div>
     ${tl(m.up, "買われている目")}${tl(m.down, "見放された目")}<div class="s">締切直前に買われる目は来やすく、見放された目は来にくい傾向（過去の記録より）</div></div>`;
 }
+// ===== 市場が見ている展開：3連単の各目を「勝つライン×決まり方」に分け、オッズからの確率を足す =====
+// 検証（2025/7〜 約2.1万レース・確定オッズ）：どの型も市場の見込みと実際はほぼ一致。「先頭→番手」だけ実際が市場の1.11倍（それでも全部買うと回収80%前後）。
+const TKN = {LB: "先頭が押し切り・番手が2着", LX: "先頭が1着・2着は別ライン", BL: "番手が差す・先頭が2着", BX: "番手が1着・2着は別ライン", T3: "3番手以降が1着", TK: "単騎が1着"};
+function marketTenkai(r, ent) {
+  const mv = M && M.races && M.races[r.race_id];
+  const v = mv && mv.v ? mv.v : r.odds, lines = (r.lines || []).filter(l => l && l.length);
+  const n = r.n || r.entries.length;
+  if (!v || !v.length || !lines.length || lines.flat().length !== n) return "";
+  const lid = {}, pos = {}, sz = {};
+  lines.forEach((l, i) => l.forEach((c, j) => { lid[c] = i; pos[c] = j; sz[c] = l.length; }));
+  const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0);
+  if (!S) return "";
+  const G = {}; let i = 0;
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) {
+    if (a === b || b === c || a === c) continue;
+    const same = lid[a] === lid[b];
+    const t = sz[a] === 1 ? "TK" : pos[a] >= 2 ? "T3" : pos[a] === 0 ? (same && pos[b] === 1 ? "LB" : "LX") : (same && pos[b] === 0 ? "BL" : "BX");
+    const k = t === "TK" ? "TK" : lid[a] + t;
+    const g = G[k] || (G[k] = {li: lid[a], t, a, q: 0, c: []});
+    g.q += inv[i] / S;
+    if (v[i] >= 50 && v[i] < 300) g.c.push([`${a}-${b}-${c}`, v[i]]);
+    i++;
+  }
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
+  const seq = l => l.map(c => `<span class="no">${c}</span>`).join("");
+  const rows = Object.values(G).sort((x, y) => y.q - x.q);
+  const top = rows.slice(0, 8), rest = rows.slice(8).reduce((a, g) => a + g.q, 0), mx = rows[0].q;
+  const body = top.map((g, k) => {
+    const who = g.t === "TK" ? seq(lines.filter(l => l.length === 1).flat()) : `${seq(lines[g.li])}`;
+    const lab = g.t === "TK" ? TKN.TK : g.t === "T3" ? TKN.T3 : `${nm(lines[g.li][g.t[0] === "L" ? 0 : 1])}：${TKN[g.t]}`;
+    const cs = g.c.sort((x, y) => x[1] - y[1]);
+    return `<details><summary><span class="mtl">${who}</span><span class="mtt">${lab}${g.t === "LB" ? ' <span class="hot">市場より出やすい</span>' : ""}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
+      <div class="mtc">${cs.length ? `この展開の50〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
+        `<br><button type="button" onclick="tkFill('${r.race_id}','${k}')">この${Math.min(cs.length, 24)}点を採点欄に入れる</button>` : '<span class="s">この展開には50〜300倍の目がありません</span>'}</div></details>`;
+  }).join("");
+  TKC[r.race_id] = top.map(g => g.c.slice(0, 24).map(x => x[0]));
+  const src = mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
+  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の50〜300倍の目</div>${body}
+    <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。過去2.1万レースで市場の見込みはほぼ正確で、「先頭が押し切り・番手が2着」だけ実際は1.1倍多く出た（それでも全部買うと回収80%前後）。自分の読みが市場と違うところを探す材料に。</div></div>`;
+}
+const TKC = {};
+function tkFill(rid, k) {
+  const cs = (TKC[rid] || [])[k] || [], el = document.getElementById("bt");
+  if (!el) return;
+  el.value = cs.join(" "); el.closest("details").open = true; el.scrollIntoView({behavior: "smooth", block: "center"});
+}
 function pairHtml(r, a, b) {
   const p = A && A.races && A.races[r.race_id] && A.races[r.race_id].pairs.find(x => x.a === a && x.b === b);
   if (!p) return "";
@@ -1089,7 +1142,7 @@ function raceView(r) {
   // ④ オッズ・展開・買い目はその下
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
   return resultHtml(r, ent) + nar + riders +
-    `<div class="sec2"><h3>オッズと買い目</h3>${movesHtml(r, ent)}${betPanel(r)}</div>`;
+    `<div class="sec2"><h3>オッズと買い目</h3>${movesHtml(r, ent)}${marketTenkai(r, ent)}${betPanel(r)}</div>`;
 }
 // 今日の戦力：土台の力（長い期間）×調子（直近）×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
 function powerRow(r, c) {
