@@ -30,6 +30,7 @@ AIの採点
   起動時に当日の全レースをAIで採点し（DIR/live/日付.json.gz も更新）、目ごとの補正（AIの確率 ÷ 市場の確率）を覚えておく。
   締切3分前からは、取ったオッズで市場の確率を出し直して補正を掛け、推奨の買い方A/Bを判定して
   DIR/paper/YYYY-MM-DD.jsonl に追記する。集計（ai/paper.py）は各レースの締切前の最後の判定を使う。
+  混戦レースの買い方H/I（ai/line.py の MIXED）も同時に判定する。Iは今節・前節の短評を DIR/races/ から読む（前日分が届いたら読み直す）。
 
 状態の保存: DIR/health/watch_status.json（今どのレースを見ているか、取得件数など。ダッシュボード用）
 時間切れ（GitHubの1回の上限。ジョブ開始からの分数で数える）・夜の待機の終わりには /tmp/odds_watch_continue を作り、
@@ -345,9 +346,29 @@ def score_today(data, d, races):
         return {}, None
 
 
-def judge(line, r, fac, v, ref=None):
+_HIST = {"key": None, "hist": None}
+
+
+def review_hist(data, d):
+    """買い方I用：今節・前節の短評（data の races/ から）。前日分が届いたら（最新のファイルが変わったら）読み直す。"""
+    try:
+        import glob
+        files = sorted(glob.glob(f"{data}/races/{d.year}/*.jsonl.gz"))
+        key = (d.isoformat(), files[-1] if files else None)
+        if _HIST["key"] != key:
+            from ai import line
+            _HIST.update(key=key, hist=line.review_flags(str(data), d.isoformat()))
+            print("  短評の記録を読み込み", len(_HIST["hist"]), "人", key[1], flush=True)
+        return _HIST["hist"]
+    except Exception as e:
+        print("  ! 短評の読み込みに失敗", e, flush=True)
+        return None
+
+
+def judge(line, r, fac, v, ref=None, hist=None):
     """その時点のオッズで推奨A/Bを判定。ref（締切3分前ごろのオッズ）があれば、直前の動きを使う買い方C/D/Eも判定。
-    買い方G（S級で4番人気以下が頭・同ラインの2着・10〜30倍）はオッズの形だけで判定する。"""
+    買い方G（S級で4番人気以下が頭・同ラインの2着・10〜30倍）はオッズの形だけで判定する。
+    買い方H/I（混戦レースだけ。ai/line.py の MIXED）もオッズの形と短評（hist）で判定する。"""
     o = np.array([x or 0 for x in v], float)
     if len(o) != len(fac):
         return None
@@ -364,6 +385,11 @@ def judge(line, r, fac, v, ref=None):
             by.update(line.pattern_picks(r, o))   # 買い方G（オッズの形だけで選ぶ）
         except Exception as e:
             print("  ! 買い方Gの判定に失敗", r.get("race_id"), e, flush=True)
+    if hasattr(line, "mixed_picks"):
+        try:
+            by.update(line.mixed_picks(r, o, hist))   # 買い方H/I（混戦レースだけ）
+        except Exception as e:
+            print("  ! 買い方H/Iの判定に失敗", r.get("race_id"), e, flush=True)
     return by
 
 
@@ -580,7 +606,7 @@ def main(argv=None):
                             x["ref"] = t["v"]   # 締切3分前ごろのオッズ（直前の動きの基準）
                         # 締切3分前〜締切: 推奨の判定（ペーパートレード）
                         if 0 < mins <= FAST and rid in ai["fac"] and ai["line"]:
-                            pk = judge(ai["line"], R[rid], ai["fac"][rid], t["v"], x.get("ref"))
+                            pk = judge(ai["line"], R[rid], ai["fac"][rid], t["v"], x.get("ref"), review_hist(a.data, d))
                             if pk is not None:
                                 with open(paper, "a", encoding="utf-8") as f:
                                     f.write(json.dumps({"race_id": rid, "label": x["label"], "at": at.isoformat(timespec="seconds"), "src": "watch",

@@ -41,6 +41,99 @@ LATE = {
 PATTERN = {
     "G_番手人気の先頭・3番手頭": {"min_odds": 10, "max_odds": 30, "min_rank": 4, "same_line": True, "class": "S"},
 }
+# 混戦レースだけで買う方法（AIの確率を使わない）。2026-12-21 追加。根拠は確定オッズでの検証（2024-01〜2026-12、混戦 約9,600レース）:
+#   混戦 … その時点のオッズで、1番売れているラインの1着の取り分が60%未満、かつ2番目のラインも30%未満
+#   H … 30〜100倍で、1番売れているライン以外の「先頭→番手」（同じラインの先頭が1着・番手が2着）。回収 前半86%・後半92%
+#   I … 100〜300倍で、3着の選手が今節か前節に「着外なのに伸び・粘りの短評」。回収 前半94%・後半110%（的中70、偶然の幅が大きい）
+MIXED = {
+    "H_混戦_人気ライン以外の先頭→番手": {"min_odds": 30, "max_odds": 100, "kind": "head_bante"},
+    "I_混戦_着外でも伸び粘りを3着": {"min_odds": 100, "max_odds": 300, "kind": "good_third"},
+}
+MIX_W1, MIX_W2 = 0.6, 0.3
+import re as _re
+_POS = _re.compile(r"(伸び|伸て|鋭|強襲|一気|突込|突っ込|迫る|巧追|外伸|内伸|中突|割り)")
+_POS_NG = _re.compile(r"伸びず|伸ず|伸び欠")
+_NEBA = _re.compile(r"(粘|逃残|前残|逃げ残|押切|逃切|残って|残る)")
+
+
+def review_flags(data, day, days_back=40):
+    """選手名 -> True：今節（同じ開催の前日まで）か前節に、着外（4着以下）なのに短評が伸び・粘りだったレースがある。
+    data: data ブランチのフォルダ（races/ を読む）、day: その日（YYYY-MM-DD）。day より前の日の記録だけを使う。"""
+    import glob
+    import gzip
+    import json
+    from datetime import date, timedelta
+    d0 = date.fromisoformat(day)
+    lo = (d0 - timedelta(days=days_back)).isoformat()
+    hist = {}   # 選手名 -> [(日付, 開催キー, 着外で伸び・粘り)]
+    files = sorted(f for y in {d0.year, d0.year - 1} for f in glob.glob(f"{data}/races/{y}/*.jsonl.gz"))
+    for f in files:
+        dd = f.rsplit("/", 1)[-1][:10]
+        if not (lo <= dd < day):
+            continue
+        try:
+            for l in gzip.open(f, "rt", encoding="utf-8"):
+                r = json.loads(l)
+                for x in r.get("result") or []:
+                    t = x.get("reason") or ""
+                    rk = str(x.get("rank", ""))
+                    out = not (rk.isdigit() and int(rk) <= 3)
+                    good = out and ((bool(_POS.search(t)) and not _POS_NG.search(t)) or bool(_NEBA.search(t)))
+                    hist.setdefault(x.get("name") or "", []).append((dd, r["race_id"][:10], good))
+        except Exception as e:
+            print("  ! 短評の読み込みに失敗", f, e, flush=True)
+    return {nm: hs for nm, hs in hist.items() if nm}
+
+
+def good_for(hs, meet):
+    """今節（同じ開催キー）か、その前の節に「着外で伸び・粘り」があるか。"""
+    hs = sorted(hs)
+    cur = [h for h in hs if h[1] == meet]
+    past = [h for h in hs if h[1] != meet]
+    prev = [h for h in past if past and h[1] == past[-1][1]]
+    return any(h[2] for h in cur + prev)
+
+
+def mixed_picks(r, odds, hist=None):
+    """混戦レースの買い方 H / I。混戦でなければ空。hist: review_flags の結果（無ければ I は判定しない）"""
+    out = {name: [] for name in MIXED}
+    o = np.asarray(odds, float)
+    n = r["odds"]["3連単"]["n"]
+    k = perm_of(n)
+    lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
+    lid = {c: i for i, l in enumerate(lines) for c in l}
+    if len(o) != len(k) or len(lid) != n:
+        return out
+    q = np.where(o > 0, 1 / np.where(o > 0, o, 1), 0)
+    if q.sum() <= 0:
+        return out
+    p = q / q.sum()
+    W = np.zeros(len(lines))
+    np.add.at(W, [lid[int(c)] for c in k[:, 0]], p)
+    Ws = np.sort(W)[::-1]
+    if Ws[0] >= MIX_W1 or (len(Ws) > 1 and Ws[1] >= MIX_W2):
+        return out
+    top = int(np.argmax(W))
+    meet = str(r.get("race_id", ""))[:10]
+    name = {e["car"]: e.get("name") or "" for e in r["entries"]}
+    good = {c: good_for(hist.get(name.get(c), []), meet) for c in range(1, n + 1)} if hist else {}
+    for nm, rule in MIXED.items():
+        sel = []
+        for i in range(len(k)):
+            if not (rule["min_odds"] <= o[i] < rule["max_odds"]):
+                continue
+            a, b, c = (int(x) for x in k[i])
+            if rule["kind"] == "head_bante":
+                L = lines[lid[a]]
+                ok = lid[a] != top and len(L) >= 2 and L[0] == a and L[1] == b
+            else:
+                ok = bool(good.get(c))
+            if ok:
+                sel.append(i)
+        out[nm] = [{"combo": "-".join(map(str, k[i])), "odds": round(float(o[i]), 1)} for i in sorted(sel, key=lambda i: o[i])]
+    return out
+
+
 _PERM = {}
 
 

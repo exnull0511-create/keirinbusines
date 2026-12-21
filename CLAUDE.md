@@ -39,7 +39,7 @@
 | `collector/weather.py` | 各場の1時間ごとの風・気温・降水量 |
 | `collector/video.py` | レース映像を Gemini で数値化（盲検・確認問題つき） |
 | `ai/train.py` | 確率AI（LightGBM）とライン補正の学習 → `models/latest.pkl` |
-| `ai/line.py` | ライン補正と推奨ルール `PICKS`（A/B） |
+| `ai/line.py` | ライン補正と推奨ルール `PICKS`（A/B）、混戦レースの買い方 `MIXED`（H/I。2026-12-21 から記録） |
 | `ai/live.py`, `ai/score.py` | 当日分の採点、買い目の期待値の採点 |
 | `ai/flow.py` | レースの流れ：映像分析の選手ごとの動き＋公式記録（S・B・着順・短評）を時点ごとの文章に → `flow/` |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
