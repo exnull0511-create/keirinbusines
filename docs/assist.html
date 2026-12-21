@@ -43,6 +43,7 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .mkt summary{display:flex;align-items:center;gap:6px;padding:6px 0;cursor:pointer;list-style:none;font-size:13px}.mkt summary::-webkit-details-marker{display:none}
 .mkt .mtl{flex:0 0 auto}.mkt .mtt{flex:1;min-width:0}.mkt .mtb{flex:0 0 64px;height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
 .mkt .mtb i{display:block;height:100%;background:var(--acc)}.mkt .mtp{flex:0 0 40px;text-align:right;font-weight:700}
+.mkt .mts{font-size:11px;color:var(--muted);font-weight:400}.mkt .cold{color:var(--bad, #c0392b);font-weight:700}.mkt .mst{font-size:12px;margin:2px 0 6px}
 .mkt .mtc{font-size:12px;padding:0 0 8px}.mkt .mtc span{display:inline-block;margin:2px 8px 2px 0}.mkt .hot{color:var(--good);font-weight:700}
 .mkt button{font:inherit;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--card);color:var(--acc)}
 .gl,.gv{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px;font-size:12px}.gk{font-size:11px;color:var(--sub);margin-right:2px}.gl .gk:not(:first-child){margin-left:6px}
@@ -459,6 +460,9 @@ const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 let D = {}, T = null, A = null, M = null;
 // 連係・対戦の実績（朝に1回）と、オッズの動き（監視が3分ごとに保存。1分ごとに読み直す）
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
+// 売れ方のパターンごとの展開の実績（ai/tenkai_stats.py が毎朝作る）
+let TSTAT = null;
+fetch(RAW + "assist/tenkai_stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { TSTAT = j; if (T) drawToday(); }).catch(() => {});
 let RES = {};
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
@@ -752,9 +756,10 @@ function marketTenkai(r, ent) {
   lines.forEach((l, i) => l.forEach((c, j) => { lid[c] = i; pos[c] = j; sz[c] = l.length; }));
   const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0);
   if (!S) return "";
-  const G = {}; let i = 0;
+  const G = {}, W = lines.map(() => 0); let i = 0;
   for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) {
     if (a === b || b === c || a === c) continue;
+    W[lid[a]] += inv[i] / S;
     const same = lid[a] === lid[b];
     const t = sz[a] === 1 ? "TK" : pos[a] >= 2 ? "T3" : pos[a] === 0 ? (same && pos[b] === 1 ? "LB" : "LX") : (same && pos[b] === 0 ? "BL" : "BX");
     const k = t === "TK" ? "TK" : lid[a] + t;
@@ -765,21 +770,34 @@ function marketTenkai(r, ent) {
   }
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   const seq = l => l.map(c => `<span class="no">${c}</span>`).join("");
+  // 売れ方のパターン（ai/tenkai_stats.py の pattern と同じ）と、ラインの売れ方の順位
+  const ws = [...W].sort((x, y) => y - x).concat([0]), fav = Math.min(...v.filter(o => o > 0));
+  const pat = (ws[0] >= 0.75 ? "独占" : ws[0] >= 0.6 ? "一強" : ws[1] >= 0.3 ? "二強" : "混戦") + "・" + (fav < 5 ? "5倍未満" : fav < 10 ? "5〜10倍" : "10倍以上");
+  const lrank = {}; W.map((w, li) => [w, li]).sort((x, y) => y[0] - x[0]).forEach(([, li], k) => { lrank[li] = Math.min(k + 1, 3); });
+  const PS = TSTAT && TSTAT.patterns && TSTAT.patterns[pat];
+  const stOf = g => PS && PS.groups[g.t === "TK" ? "TK" : lrank[g.li] + g.t];
   const rows = Object.values(G).sort((x, y) => y.q - x.q);
   const top = rows.slice(0, 8), rest = rows.slice(8).reduce((a, g) => a + g.q, 0), mx = rows[0].q;
   const body = top.map((g, k) => {
     const who = g.t === "TK" ? seq(lines.filter(l => l.length === 1).flat()) : `${seq(lines[g.li])}`;
     const lab = g.t === "TK" ? TKN.TK : g.t === "T3" ? TKN.T3 : `${nm(lines[g.li][g.t[0] === "L" ? 0 : 1])}：${TKN[g.t]}`;
-    const cs = g.c.sort((x, y) => x[1] - y[1]);
-    return `<details data-k="mt${g.t === "TK" ? "TK" : g.li + g.t}"><summary><span class="mtl">${who}</span><span class="mtt">${lab}${g.t === "LB" ? ' <span class="hot">市場より出やすい</span>' : ""}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
-      <div class="mtc">${cs.length ? `この展開の30〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
+    const cs = g.c.sort((x, y) => x[1] - y[1]), st = stOf(g);
+    // この売れ方での過去の実績：実際に決まった割合と市場の見込み、30〜300倍を全部買ったときの回収
+    const tag = st && st.n >= 300 ? (st.occ >= st.q * 1.1 ? ' <span class="hot">この売れ方では出やすい</span>' : st.occ <= st.q * 0.9 ? ' <span class="cold">出にくい</span>' : "") : "";
+    const sl = st ? `<br><span class="mts">過去 ${st.occ}%（市場の平均${st.q}%）${st.pts ? `・回収${st.roi}%` : ""}${st.n < 300 ? `・${st.n}R` : ""}</span>` : "";
+    const sd = st ? `<div class="mst">この売れ方（${esc(pat)}）の過去${st.n.toLocaleString()}レース：この展開で決まった ${st.occ}%（市場の見込み ${st.q}%）。` +
+      (st.pts ? `30〜300倍の目を全部買うと（1レース平均${st.ppr}点）的中率 ${st.hit}%・回収率 ${st.roi}%。` : "30〜300倍の目はほぼ無し。") +
+      (st.n < 300 ? "レース数が少なく偶然の幅が大きい。" : "") + "</div>" : "";
+    return `<details data-k="mt${g.t === "TK" ? "TK" : g.li + g.t}"><summary><span class="mtl">${who}</span><span class="mtt">${lab}${tag}${sl}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
+      <div class="mtc">${sd}${cs.length ? `この展開の30〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
         `<br><button type="button" onclick="tkFill('${r.race_id}','${k}')">この${Math.min(cs.length, 24)}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜300倍の目がありません</span>'}</div></details>`;
   }).join("");
   TKC[r.race_id] = top.map(g => g.c.slice(0, 24).map(x => x[0]));
   const src = useFr ? `${esc(fr.at)}時点（取り直し）のオッズ` : mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
   const btn = isDone(r) || !r.url ? "" : `<div><button type="button" onclick="refreshOdds('${r.race_id}')">最新オッズで取り直す</button> <span class="s" id="fr-${r.race_id}"></span></div>`;
   return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${btn}${body}
-    <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。過去2.1万レースで市場の見込みはほぼ正確で、「先頭が押し切り・番手が2着」だけ実際は1.1倍多く出た（それでも全部買うと回収80%前後）。自分の読みが市場と違うところを探す材料に。</div></div>`;
+    <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。
+    「過去」は今と同じ売れ方（${esc(pat)}${PS ? `、過去${PS.races.toLocaleString()}レース` : ""}）で、同じ順位のラインの同じ展開が実際に決まった割合と、その展開の30〜300倍の目を全部買ったときの回収率（確定オッズでの計算。${TSTAT ? esc(TSTAT.from) + "〜" + esc(TSTAT.to) : "集計の読み込み中"}）。全体の平均は約75%。</div></div>`;
 }
 const TKC = {};
 function tkFill(rid, k) {

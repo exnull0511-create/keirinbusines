@@ -42,6 +42,7 @@
 | `ai/line.py` | ライン補正と、混戦レースの買い方 `MIXED`（H/I。2026-12-21 から記録。旧推奨ルール A〜E・G は同日にやめた） |
 | `ai/live.py`, `ai/score.py` | 当日分の採点、買い目の期待値の採点 |
 | `ai/flow.py` | レースの流れ：映像分析の選手ごとの動き＋公式記録（S・B・着順・短評）を時点ごとの文章に → `flow/` |
+| `ai/tenkai_stats.py` | 売れ方のパターン（独占・一強・二強・混戦 × 1番人気のオッズ）ごとの「市場が見ている展開」の実績 → `assist/tenkai_stats.json`（毎朝の収集のあと） |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
 | `tools/health.py` | 見張り係。異常の Issue 化、監視の自動再起動、`health/dashboard.json` |
 | `tools/data_branch.sh` | data ブランチの checkout / push |
