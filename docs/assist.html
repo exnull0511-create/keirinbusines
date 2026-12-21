@@ -48,6 +48,12 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 .gl,.gv{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:5px;font-size:12px}.gk{font-size:11px;color:var(--sub);margin-right:2px}.gl .gk:not(:first-child){margin-left:6px}
 .gv{display:block}.gv .gr{display:flex;flex-wrap:wrap;align-items:center;gap:4px;margin-top:3px}.gv .gr b{font-size:12px;margin-right:2px}
 details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-details-marker{display:none}details.odd>summary h3{margin:0}
+.rr .a2{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.rr .nc{min-width:0;flex:1}.rr .nc .s{margin-top:2px}
+.mph{flex:0 0 168px}.mph.none{font-size:11px;color:var(--sub);text-align:right;padding-top:4px}
+.mphg{display:grid;grid-template-columns:repeat(7,1fr);gap:2px}.mphg div{text-align:center}
+.mphg i{display:flex;align-items:center;justify-content:center;height:20px;border-radius:4px;font-style:normal;font-weight:800;font-size:11px;background:var(--soft);color:var(--sub)}
+.mphg i.on{color:#fff}.mphg small{display:block;font-size:9px;color:var(--sub);margin-top:1px;line-height:1.1;white-space:nowrap}
+.mphp{font-size:10px;color:var(--sub);text-align:right;margin-top:1px}.mphp b{color:var(--ink);font-size:11px}
 .rec2{border-bottom:1px dashed var(--line);padding:6px 0;font-size:13px}.rec2 .h{display:flex;justify-content:space-between}
 .race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
 .rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
@@ -1137,7 +1143,7 @@ function raceView(r) {
   // ② 選手（並び予想の順）：ひと目で作戦・仕掛け・今節（初日なら前節）の映像。タップで詳しく
   const riders = `<div class="sec2"><h3>選手<span>作戦・仕掛け・今節の映像／タップで詳しく</span></h3>` + lp.map(([l], li) => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a"><span><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span>${String(c) === String(stop) ? '<span class="sh" style="margin-left:4px">S本命</span>' : ""}${rankBadge(r, c)}</span><span class="s">${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""}<span class="open-i">›</span></span></div>
+    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""}</div></div>${miniPh(x)}</div>
       ${glance(x)}${meetVid(e.name, x)}</div><div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
@@ -1152,7 +1158,17 @@ function glance(x) {
   const tc = t.map(([k, v]) => `<span class="t c" style="background:${TACC[k] || "#888"}">${esc(k)} ${v}/${x.n}</span>`).join("");
   const w = Object.entries(x.where || {}).filter(([k]) => k in PIDX).sort((a, b) => b[1] - a[1]).slice(0, 2).sort((a, b) => PIDX[a[0]] - PIDX[b[0]]);
   const wt = w.length ? w.map(([k, v]) => `${PHASE[PIDX[k]][1]}${v}`).join("・") : "仕掛けた記録なし";
-  return `<div class="gl"><span class="gk">作戦</span>${tc}<span class="gk">仕掛け</span><b>${wt}</b>${x.start_pos_avg ? `<span class="s">前から${x.start_pos_avg}番手</span>` : ""}</div>`;
+  return `<div class="gl"><span class="gk">作戦</span>${tc}</div>`;
+}
+// 仕掛けた時点の小さなグラフ（名前の横）：打鐘前→直線の7マス、濃いほど多い。下に仕掛けた時の位置
+const MPH = ["鐘前", "打鐘", "H", "1-2", "B", "3-4", "直線"];
+function miniPh(x) {
+  const w = (x && x.where) || {}, mx = Math.max(0, ...PHASE.map(([k]) => w[k] || 0));
+  if (!mx) return `<div class="mph none">${x && x.n ? "仕掛けた記録なし" : "映像なし"}</div>`;
+  return `<div class="mph"><div class="mphg">${PHASE.map(([k], i) => {
+    const v = w[k] || 0, a = v ? 0.3 + 0.7 * v / mx : 0;
+    return `<div><i${v ? ` class="on" style="background:color-mix(in srgb,var(--acc) ${Math.round(a * 100)}%,transparent)"` : ""}>${v || ""}</i><small>${MPH[i]}</small></div>`;
+  }).join("")}</div><div class="mphp">${x.start_pos_avg ? `仕掛け位置 前から<b>${x.start_pos_avg}</b>番手` : "仕掛けのタイミング"}</div></div>`;
 }
 // 今節の映像（今節にまだ映像が無ければ前節）を1行ずつ
 function meetVid(name, x) {
