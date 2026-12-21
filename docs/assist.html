@@ -744,7 +744,7 @@ function marketTenkai(r, ent) {
     const k = t === "TK" ? "TK" : lid[a] + t;
     const g = G[k] || (G[k] = {li: lid[a], t, a, q: 0, c: []});
     g.q += inv[i] / S;
-    if (v[i] >= 50 && v[i] < 300) g.c.push([`${a}-${b}-${c}`, v[i]]);
+    if (v[i] >= 30 && v[i] < 300) g.c.push([`${a}-${b}-${c}`, v[i]]);
     i++;
   }
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
@@ -756,12 +756,12 @@ function marketTenkai(r, ent) {
     const lab = g.t === "TK" ? TKN.TK : g.t === "T3" ? TKN.T3 : `${nm(lines[g.li][g.t[0] === "L" ? 0 : 1])}：${TKN[g.t]}`;
     const cs = g.c.sort((x, y) => x[1] - y[1]);
     return `<details><summary><span class="mtl">${who}</span><span class="mtt">${lab}${g.t === "LB" ? ' <span class="hot">市場より出やすい</span>' : ""}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
-      <div class="mtc">${cs.length ? `この展開の50〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
-        `<br><button type="button" onclick="tkFill('${r.race_id}','${k}')">この${Math.min(cs.length, 24)}点を採点欄に入れる</button>` : '<span class="s">この展開には50〜300倍の目がありません</span>'}</div></details>`;
+      <div class="mtc">${cs.length ? `この展開の30〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
+        `<br><button type="button" onclick="tkFill('${r.race_id}','${k}')">この${Math.min(cs.length, 24)}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜300倍の目がありません</span>'}</div></details>`;
   }).join("");
   TKC[r.race_id] = top.map(g => g.c.slice(0, 24).map(x => x[0]));
   const src = mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
-  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の50〜300倍の目</div>${body}
+  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${body}
     <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。過去2.1万レースで市場の見込みはほぼ正確で、「先頭が押し切り・番手が2着」だけ実際は1.1倍多く出た（それでも全部買うと回収80%前後）。自分の読みが市場と違うところを探す材料に。</div></div>`;
 }
 const TKC = {};
