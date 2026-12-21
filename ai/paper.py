@@ -56,8 +56,10 @@ def main(argv=None):
                     fin[r["race_id"]] = t
     roi = lambda t: round(t[2] / (t[0] * 100) * 100, 1) if t[0] else None
     rules = {}
+    from ai import line
+    current = set(line.PICKS) | set(line.LATE) | set(line.PATTERN) | set(getattr(line, "MIXED", {}))   # 今の買い方だけ集計（やめた買い方は出さない）
     for x in last.values():
-        by = x.get("picks_by") or {"A_50-300倍_期待値1.2": x.get("picks", [])}   # 初日の記録は推奨だけ
+        by = {k: v for k, v in (x.get("picks_by") or {}).items() if k in current}
         for k, v in by.items():
             rules.setdefault(k, []).append((x["race_id"], v, x.get("src")))
     from datetime import datetime, timedelta, timezone

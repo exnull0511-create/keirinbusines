@@ -28,7 +28,7 @@ AIの採点
 
 推奨の判定
   起動時に当日の全レースをAIで採点し（DIR/live/日付.json.gz も更新）、目ごとの補正（AIの確率 ÷ 市場の確率）を覚えておく。
-  締切3分前からは、取ったオッズで市場の確率を出し直して補正を掛け、推奨の買い方A/Bを判定して
+  締切3分前からは、取ったオッズで推奨の買い方を判定して（旧A〜E・Gは 2026-12-21 にやめた）
   DIR/paper/YYYY-MM-DD.jsonl に追記する。集計（ai/paper.py）は各レースの締切前の最後の判定を使う。
   混戦レースの買い方H/I（ai/line.py の MIXED）も同時に判定する。Iは今節・前節の短評を DIR/races/ から読む（前日分が届いたら読み直す）。
 
@@ -370,14 +370,14 @@ def judge(line, r, fac, v, ref=None, hist=None):
     買い方G（S級で4番人気以下が頭・同ラインの2着・10〜30倍）はオッズの形だけで判定する。
     買い方H/I（混戦レースだけ。ai/line.py の MIXED）もオッズの形と短評（hist）で判定する。"""
     o = np.array([x or 0 for x in v], float)
-    if len(o) != len(fac):
-        return None
     q = np.where(o > 0, 1 / np.where(o > 0, o, 1), 0)
     if q.sum() <= 0:
         return None
-    p = q / q.sum() * fac
-    p = p / p.sum() if p.sum() > 0 else p
-    by = {k: line.picks(r, p, o, rule) for k, rule in line.PICKS.items()}
+    by = {}
+    if line.PICKS and fac is not None and len(o) == len(fac):   # AIの期待値で選ぶ買い方（今は無し）
+        p = q / q.sum() * fac
+        p = p / p.sum() if p.sum() > 0 else p
+        by = {k: line.picks(r, p, o, rule) for k, rule in line.PICKS.items()}
     if ref is not None and hasattr(line, "late_picks"):
         by.update(line.late_picks(r, by, o, ref))
     if hasattr(line, "pattern_picks"):
@@ -605,13 +605,15 @@ def main(argv=None):
                         if mins >= 2.5:
                             x["ref"] = t["v"]   # 締切3分前ごろのオッズ（直前の動きの基準）
                         # 締切3分前〜締切: 推奨の判定（ペーパートレード）
-                        if 0 < mins <= FAST and rid in ai["fac"] and ai["line"]:
-                            pk = judge(ai["line"], R[rid], ai["fac"][rid], t["v"], x.get("ref"), review_hist(a.data, d))
+                        # 混戦の買い方H/IはAIを使わないので、AIの採点を待たずに判定する
+                        if 0 < mins <= FAST:
+                            from ai import line as _line
+                            pk = judge(ai["line"] or _line, R[rid], ai["fac"].get(rid), t["v"], x.get("ref"), review_hist(a.data, d))
                             if pk is not None:
                                 with open(paper, "a", encoding="utf-8") as f:
                                     f.write(json.dumps({"race_id": rid, "label": x["label"], "at": at.isoformat(timespec="seconds"), "src": "watch",
                                                         "min_to_close": round(mins, 2), "close_time": x["close"].strftime("%H:%M"),
-                                                        "picks": next(iter(pk.values())), "picks_by": pk}, ensure_ascii=False) + "\n")
+                                                        "picks": next(iter(pk.values()), []), "picks_by": pk}, ensure_ascii=False) + "\n")
                                 stat["judged"] += 1
                                 stat["picks"] += sum(len(v) for v in pk.values())
                     else:

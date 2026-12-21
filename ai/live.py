@@ -39,7 +39,7 @@ def score_races(meta, history, todays):
         if lm:
             s["p_base"] = [round(float(x), 6) for x in p0]
             s["picks_by"] = {k: line.picks(M[rid], p, odds, rule) for k, rule in line.PICKS.items()}
-            s["picks"] = next(iter(s["picks_by"].values()))
+            s["picks"] = next(iter(s["picks_by"].values()), [])
         out[rid] = s
     return out
 

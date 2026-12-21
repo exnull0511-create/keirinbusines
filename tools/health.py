@@ -33,7 +33,7 @@ TOKEN = os.environ.get("GITHUB_TOKEN")
 TITLE = "【自動監視】データ収集の異常"
 WATCH_START = "2026-11-20"   # オッズ監視を1日通して動かし始めた日（取りこぼしの確認はこの日から）
 ACTIVE = ("in_progress", "queued", "waiting", "pending", "requested")
-RULE_A, RULE_B = "A_50-300倍_期待値1.2", "B_10-300倍_期待値1.1"
+RULES_NOW = ("H_混戦_人気ライン以外の先頭→番手", "I_混戦_着外でも伸び粘りを3着")   # 今の買い方（ai/line.py の MIXED）
 
 
 def api(path, method="GET", body=None):
@@ -302,10 +302,9 @@ def dashboard(data, now, W, ws, status):
             return x.get("label") or names.get(rid) or (f"{code[rid[:2]]}{int(rid[-2:])}R" if rid[:2] in code else rid)
         for rid, x in last.items():
             for k, v in (x.get("picks_by") or {}).items():
+                if k not in RULES_NOW:   # やめた買い方（旧A〜E・G）は出さない
+                    continue
                 for p in v:
-                    if k.startswith("E"):   # Eは点数が多いので一覧には出さず数だけ数える
-                        n_e += 1
-                        continue
                     today_picks.append({"rule": k[:1], "race": name_of(rid, x), "combo": p["combo"], "odds": p["odds"], "ev": p.get("ev"), "close": x.get("close_time")})
     today_picks.sort(key=lambda p: (p["close"] or "", p["rule"]))
 
@@ -356,8 +355,8 @@ def dashboard(data, now, W, ws, status):
     else:
         w_doing, w_mode = "本日の監視は終了。明日7:50に出勤", "off"
 
-    cnt = {c: sum(p["rule"] == c for p in today_picks) for c in "ABCD"}
-    j_doing = (f"今日 A{cnt['A']}・B{cnt['B']}・C{cnt['C']}・D{cnt['D']}・E{n_e}点" if today_picks or n_e else
+    cnt = {c: sum(p["rule"] == c for p in today_picks) for c in "HI"}
+    j_doing = (f"今日 H{cnt['H']}・I{cnt['I']}点" if today_picks else
                ("締切3分前から判定しています（今日はまだ推奨なし）" if w_mode in ("busy", "wait") else "待機中"))
     j_mode = "busy" if w_mode == "busy" else ("wait" if w_mode == "wait" else w_mode)
 
@@ -372,9 +371,9 @@ def dashboard(data, now, W, ws, status):
         {"id": "watch", "name": "オッズ監視係", "role": "締切12分前から3連単オッズを記録", "mode": w_mode, "doing": w_doing,
          "rate": watch_rate, "rate_label": "締切3分以内の記録率（7日）",
          "stats": {"今日の記録": f"{tc['near']}/{tc['races']}レース", "今回の取得": (ws.get("stat") or {}).get("ok", 0)}},
-        {"id": "judge", "name": "直前判定係", "role": "締切直前のオッズで推奨A/Bを判定", "mode": j_mode, "doing": j_doing,
+        {"id": "judge", "name": "直前判定係", "role": "締切直前のオッズで混戦レースの買い方H/Iを判定", "mode": j_mode, "doing": j_doing,
          "rate": judge_rate, "rate_label": "判定できた率（7日）",
-         "stats": {f"{k[0]} 累計": rule_line(k) for k in sorted(rules)} or {"A 累計": rule_line(RULE_A), "B 累計": rule_line(RULE_B)}},
+         "stats": {f"{k[0]} 累計": rule_line(k) for k in RULES_NOW}},
         {"id": "collect", "name": "収集係", "role": "毎朝、前日の全レースの結果と確定オッズを保存", "mode": "busy" if active("collect.yml") else "wait",
          "doing": col_doing, "rate": rate("collect.yml"), "rate_label": "成功率（直近14回）", "stats": {"保存済み": f"{n_races:,}レース"}, "last": col},
         {"id": "train", "name": "学習係", "role": "毎週、確率AIとライン補正を学習し直す", "mode": "busy" if active("train-ai.yml") else "wait",
@@ -392,7 +391,9 @@ def dashboard(data, now, W, ws, status):
          "doing": "朝の報告をまとめ中" if "09:40" <= hm <= "09:55" else "明朝9:43に報告", "rate": None, "rate_label": "-"},
     ]
     rates = [x["rate"] for x in agents if x["rate"] is not None]
-    a_tot = rule_line(RULE_A)
+    hs = [rule_line(k) for k in RULES_NOW]
+    a_tot = {"bets": sum(x["bets"] for x in hs), "hits": sum(x["hits"] for x in hs),
+             "roi": " / ".join(f"{k[0]} {x['roi'] if x['roi'] is not None else '-'}" for k, x in zip(RULES_NOW, hs))}
     return {
         "updated_at": now.isoformat(timespec="minutes"),
         "ok": status["ok"], "problems": status["problems"], "actions": status["actions"],
@@ -402,8 +403,8 @@ def dashboard(data, now, W, ws, status):
         "progress": [
             {"label": "レースのデータベース", "value": n_races, "unit": "レース", "note": "2024年1月から。毎朝追加"},
             {"label": "締切前オッズの記録", "value": len(ts_days), "unit": "日", "goal": 60, "note": f"{ts_races:,}レース分。60日分たまったら確率への組み込みを検証"},
-            {"label": "推奨Aのペーパートレード", "value": a_tot["bets"], "unit": "点", "goal": 1000,
-             "note": f"的中{a_tot['hits']}・回収率{a_tot['roi'] if a_tot['roi'] is not None else '-'}%。1,000点で本番を判断"},
+            {"label": "混戦H・Iのペーパートレード", "value": a_tot["bets"], "unit": "点", "goal": 1000,
+             "note": f"的中{a_tot['hits']}・回収率 {a_tot['roi']}%。1,000点で本番を判断"},
             {"label": "映像分析", "value": n_video, "unit": "レース", "goal": 300, "note": "300レースで効果を検証（支払い設定待ち）"},
         ],
         "coverage_days": cov_days,
