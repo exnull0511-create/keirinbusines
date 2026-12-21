@@ -1159,7 +1159,12 @@ function meetVid(name, x) {
   const rec = (x && x.recent) || [], runs = (A && A.meet && A.meet[name]) || [];
   let rows = runs.map(m => ({lab: (m.day === 1 ? "初日" : m.day + "日目") + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim}));
   let head = "今節";
-  if (!rows.some(q => q.v) && rec.length) {
+  // 今節のレースがまだ無い（初日など）→ 前節。公式記録（A.prev）に映像を重ねる。古いデータで A.prev が無いときは映像の記録から
+  const pv = !rows.length && A && A.prev && A.prev[name];
+  if (pv && pv.length) {
+    rows = pv.map(m => ({lab: m.date.slice(5).replace("-", "/") + " " + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim}));
+    head = `前節 ${esc(pv[0].venue || "")}`;
+  } else if (!rows.length && rec.length) {
     const r0 = rec[0], t0 = Date.parse(r0.date);
     rows = rec.filter(q => q.venue === r0.venue && t0 - Date.parse(q.date) <= 6 * 864e5).reverse().map(q => ({lab: q.date.slice(5).replace("-", "/") + " " + q.race_no + "R", rank: q.rank, v: q}));
     head = `前節 ${esc(r0.venue)}`;

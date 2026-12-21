@@ -20,6 +20,7 @@
        "power", "tenkai"：ai/power.py を参照（今日の戦力と展開別の成績）
        番手を走った時：bn/bt3/bw＝前の選手が主導権を取ったレースと3着内・1着、on/ot3＝取れなかったレースと3着内（番手力）
        今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
+    "prev": {選手名: [meet と同じ形＋"venue"]}   今節のレースがまだ無い選手（初日など）の前節（直近60日で一番新しい開催）のレース
    オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
   手元で試す: python -m ai.assist pairs --data DIR --date 2026-12-03
 """
@@ -28,7 +29,7 @@ import collections
 import gzip
 import itertools
 import json
-from datetime import date as Date
+from datetime import date as Date, timedelta
 from pathlib import Path
 
 import numpy as np
@@ -77,26 +78,31 @@ def _rank(x):
 
 
 def build_meet(data, d, todays):
-    """今節（同じ開催の初日〜前日）に各選手が走ったレースの中身。開催は race_id の先頭10桁（場＋初日）で見分ける"""
+    """今節（同じ開催の初日〜前日）に各選手が走ったレースの中身。開催は race_id の先頭10桁（場＋初日）で見分ける。
+    今節のレースが無い選手には、前節（直近60日で一番新しい別の開催）のレースも返す"""
     data = Path(data)
     meets = {r["race_id"][:10] for r in todays}
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     first = min((Date.fromisoformat(f"{m[2:6]}-{m[6:8]}-{m[8:10]}") for m in meets), default=d)
     out = collections.defaultdict(list)
+    prev = {}   # 選手名 → (開催, [レース])。日付順に読むので、最後に残るのが一番新しい前節
     summ = {}
+    since = (first - timedelta(days=60)).isoformat()
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
-        if not (first.isoformat() <= f.name[:10] < d.isoformat()):
+        if not (since <= f.name[:10] < d.isoformat()):
             continue
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)
-            if r["race_id"][:10] not in meets or not r.get("result"):
+            if not r.get("result"):
                 continue
+            mk = r["race_id"][:10]
+            cur = mk in meets
             ent = {e["car"]: e for e in r.get("entries", [])}
             ln = (r.get("line") or {}).get("lines") or []
             tac = (r.get("line") or {}).get("tactics") or {}
             laps = sorted(y["last_lap"] for y in r["result"] if isinstance(y.get("last_lap"), (int, float)))
             sm = ((r.get("review") or {}).get("summary") or "")[:600]
-            if sm:
+            if sm and cur:
                 summ[r["race_id"]] = sm
             for y in r["result"]:
                 e = ent.get(y.get("car"))
@@ -107,14 +113,24 @@ def build_meet(data, d, todays):
                 j = L.index(c)
                 role = "単騎" if len(L) == 1 else ["先頭", "番手", "3番手"][min(j, 2)]
                 lap = y.get("last_lap")
-                out[e["name"]].append({
+                row = {
                     "date": r["date"], "day": int(r["race_id"][10:12]), "race_no": r.get("race_no"), "race_type": r.get("race_type", ""),
                     "car": c, "rank": y.get("rank"), "kim": y.get("kimarite") or "", "sb": y.get("sb") or "",
                     "lap": lap, "lap_rk": (laps.index(lap) + 1) if isinstance(lap, (int, float)) else None,
-                    "role": role, "line": L, "tactic": tac.get(str(c), ""), "reason": y.get("reason") or "", "rid": r["race_id"]})
+                    "role": role, "line": L, "tactic": tac.get(str(c), ""), "reason": y.get("reason") or "", "rid": r["race_id"]}
+                if cur:
+                    if r["date"] >= first.isoformat():
+                        out[e["name"]].append(row)
+                    continue
+                row["venue"] = r.get("venue", "")
+                pm = prev.get(e["name"])
+                if not pm or pm[0] != mk:
+                    prev[e["name"]] = pm = (mk, [])
+                pm[1].append(row)
     for v in out.values():
         v.sort(key=lambda x: x["date"])
-    return dict(out), summ
+    pv = {nm: sorted(rows, key=lambda x: (x["date"], x["race_no"] or 0)) for nm, (_, rows) in prev.items() if nm not in out}
+    return dict(out), summ, pv
 
 
 def build_pairs(data, d, todays):
@@ -208,17 +224,17 @@ def build_pairs(data, d, todays):
     p = data / "assist" / f"{d.isoformat()}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
-        meet, summ = build_meet(data, d, todays)
+        meet, summ, prev = build_meet(data, d, todays)
     except Exception as e:   # 今節の記録が作れなくても連係・対戦は保存する
         print(f"! 今節の記録の作成に失敗 {e}", flush=True)
-        meet, summ = {}, {}
+        meet, summ, prev = {}, {}, {}
     try:   # 今日の戦力（土台×調子）と展開別の成績。時間がかかる（約40秒）
         from ai.power import build as power_build
         power, tenkai = power_build(data, d, todays)
     except Exception as e:
         print(f"! 戦力の作成に失敗 {e}", flush=True)
         power, tenkai = {}, {}
-    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "meet_summary": summ, "lead": lead,
+    p.write_text(json.dumps({"date": d.isoformat(), "races": out, "meet": meet, "prev": prev, "meet_summary": summ, "lead": lead,
                              "power": power, "tenkai": tenkai}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 
