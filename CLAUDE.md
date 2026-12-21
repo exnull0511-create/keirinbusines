@@ -45,6 +45,7 @@
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
 | `tools/health.py` | 見張り係。異常の Issue 化、監視の自動再起動、`health/dashboard.json` |
 | `tools/data_branch.sh` | data ブランチの checkout / push |
+| `supabase/functions/odds/index.ts` | 予想アシストの「最新オッズで取り直す」ボタン用の窓口（Supabase Edge Function。Kドリームスから今の3連単オッズを取る） |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
 
