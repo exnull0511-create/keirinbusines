@@ -55,6 +55,12 @@ details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-
 .mphg i{display:flex;align-items:center;justify-content:center;height:20px;border-radius:4px;font-style:normal;font-weight:800;font-size:11px;background:var(--soft);color:var(--sub)}
 .mphg i.on{color:#fff}.mphg small{display:block;font-size:9px;color:var(--sub);margin-top:1px;line-height:1.1;white-space:nowrap}
 .mphp{font-size:10px;color:var(--sub);text-align:right;margin-top:1px}.mphp b{color:var(--ink);font-size:11px}
+.ld{border-top:1px dashed var(--line);padding:7px 0}.ld:first-of-type{border-top:0}.ldh{display:flex;align-items:center;gap:3px;flex-wrap:wrap;font-size:13px}.ldh b{margin:0 4px}
+.ldg{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;font-size:12px;margin:5px 0 2px}.ldg .k{color:var(--sub)}.ldg .v{font-weight:700;text-align:right}
+.pbar{display:block;height:7px;border-radius:4px;background:var(--soft);overflow:hidden}.pbar i{display:block;height:100%;background:var(--acc)}
+.sbx{display:flex;gap:4px;flex:0 0 auto}.sbx div{text-align:center;min-width:34px;border:1px solid var(--line);border-radius:6px;padding:1px 4px}.sbx b{display:block;font-size:15px;line-height:1.2}.sbx small{font-size:9px;color:var(--sub)}
+.lw{margin:4px 0 8px}.lwr{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}.lwl{flex:0 0 auto;min-width:76px}.lwb{flex:1;height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.lwb i{display:block;height:100%;background:var(--acc)}.lwr b{flex:0 0 38px;text-align:right}
+.mk1{border:2px solid var(--acc);border-radius:12px;padding:8px 10px}.mk1 .mkt{border:0;padding:0}
 .rec2{border-bottom:1px dashed var(--line);padding:6px 0;font-size:13px}.rec2 .h{display:flex;justify-content:space-between}
 .race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
 .rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
@@ -703,11 +709,11 @@ function untilText(r) {
 }
 function venues() {
   const by = {};
-  for (const r of T.races.filter(isS)) (by[r.venue] = by[r.venue] || []).push(r);
+  for (const r of T.races) (by[r.venue] = by[r.venue] || []).push(r);
   return Object.entries(by).map(([v, rs]) => {
     rs.sort((a, b) => a.race_no - b.race_no);
-    const next = rs.find(r => !isDone(r));
-    return {venue: v, races: rs, next, grade: rs[0].grade, day: dayLabel(rs[0].race_id)};
+    const next = rs.find(r => !isDone(r)), ns = rs.filter(isS).length;
+    return {venue: v, races: rs, next, grade: rs[0].grade, day: dayLabel(rs[0].race_id), cls: ns * 2 >= rs.length ? "S" : "A", ns};
   }).sort((a, b) => (!a.next) - (!b.next) || ((a.next || a.races[0]).close_time || "").localeCompare((b.next || b.races[0]).close_time || ""));
 }
 function go(v, rn, push = true) {
@@ -1175,6 +1181,7 @@ function raceView(r) {
   const nar = `<div class="sec2"><h3>並び予想<span>上が前受け・％＝Sを取る見込み</span></h3><button class="bbtn" onclick="boardOpen('${r.race_id}')">展開ボードで動かす ▶</button>` +
     lp.map(([l, v], i) => `<div class="nb${i ? "" : " top"}"><span class="nbh">${i + 1}位</span><span class="nbl">${l.map(c =>
       `<span class="nbc"><span class="no">${c}</span>${sname(c)}${String(c) === String(stop) ? '<span class="sh">S</span>' : ""}</span>`).join('<span class="ar">›</span>')}${l.length === 1 ? '<span class="s">（単）</span>' : ""}</span><span class="nbp">${Math.round(v * 100)}%</span></div>`).join("") + `</div>`;
+  if (!isS(r)) return raceViewA(r, ent, lp, nar, sp, stop, tac);
   // ② 選手（並び予想の順）：ひと目で作戦・仕掛け・今節（初日なら前節）の映像。タップで詳しく
   const riders = `<div class="sec2"><h3>選手<span>作戦・仕掛け・今節の映像／タップで詳しく</span></h3>` + lp.map(([l], li) => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
@@ -1206,14 +1213,14 @@ function miniPh(x) {
   }).join("")}</div><div class="mphp">${x.start_pos_avg ? `仕掛け位置 前から<b>${x.start_pos_avg}</b>番手` : "仕掛けのタイミング"}</div></div>`;
 }
 // 今節の映像（今節にまだ映像が無ければ前節）を1行ずつ
-function meetVid(name, x) {
+function meetVid(name, x, official) {
   const rec = (x && x.recent) || [], runs = (A && A.meet && A.meet[name]) || [];
-  let rows = runs.map(m => ({lab: (m.day === 1 ? "初日" : m.day + "日目") + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim}));
+  let rows = runs.map(m => ({lab: (m.day === 1 ? "初日" : m.day + "日目") + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim, m}));
   let head = "今節";
   // 今節のレースがまだ無い（初日など）→ 前節。公式記録（A.prev）に映像を重ねる。古いデータで A.prev が無いときは映像の記録から
   const pv = !rows.length && A && A.prev && A.prev[name];
   if (pv && pv.length) {
-    rows = pv.map(m => ({lab: m.date.slice(5).replace("-", "/") + " " + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim}));
+    rows = pv.map(m => ({lab: m.date.slice(5).replace("-", "/") + " " + m.race_no + "R", rank: m.rank, v: rec.find(q => q.date === m.date && q.race_no === m.race_no), kim: m.kim, m}));
     head = `前節 ${esc(pv[0].venue || "")}`;
   } else if (!rows.length && rec.length) {
     const r0 = rec[0], t0 = Date.parse(r0.date);
@@ -1224,13 +1231,67 @@ function meetVid(name, x) {
   return `<div class="gv"><span class="gk">${head}</span>` + rows.map(q => {
     const rk = parseInt(q.rank, 10), v = q.v, tg = [];
     if (v && v.tactic) tg.push(`<span class="t c" style="background:${TACC[v.tactic] || "#888"}">${esc(v.tactic)}</span>`);
-    else if (q.kim) tg.push(`<span class="t">${KIM[q.kim] || esc(q.kim)}</span>`);
+    else if (q.kim) tg.push(`<span class="t c" style="background:${q.kim === "逃" ? "#d0573a" : q.kim === "捲" ? "#2f7fc1" : "#3d9a6b"}">${KIM[q.kim] || esc(q.kim)}</span>`);
     if (v && v.where && v.where !== "仕掛けず") tg.push(`<span class="t">${esc(v.where)}${v.pos ? "・" + v.pos + "番手" : ""}から</span>`);
     if (v) for (const w of [v.naiyou !== "着順どおり" ? v.naiyou : null, v.luck && v.luck !== "普通" ? "展開" + v.luck : null, v.blocked && v.blocked !== "されなかった" ? v.blocked : null, v.follow === "千切れた" ? "千切れた" : null])
       if (w) tg.push(`<span class="t ${tone(w.replace(/^展開/, ""))}">${esc(w)}</span>`);
-    if (!v) tg.push('<span class="s">映像なし</span>');
+    if (!v && official && q.m) {
+      const m = q.m;
+      tg.push(`<span class="t">${esc(m.role)}</span>`);
+      if (m.sb) tg.push(`<span class="t g">${esc(m.sb)}</span>`);
+      if (m.lap_rk) tg.push(`<span class="t${m.lap_rk <= 2 ? " g" : ""}">上り${m.lap_rk}位</span>`);
+      if (m.reason) tg.push(`<span class="s">${esc(m.reason)}</span>`);
+    } else if (!v) tg.push('<span class="s">映像なし</span>');
     return `<div class="gr"><span class="rb2 ${rk <= 3 ? "r" + rk : ""}">${isNaN(rk) ? esc(q.rank || "—") : rk}</span><b>${q.lab}</b>${tg.join("")}</div>`;
   }).join("") + `</div>`;
+}
+// ===== A級・ガールズの画面：映像分析が無いので、公式記録とオッズから逆算した展開を中心に =====
+function raceViewA(r, ent, lp, nar, sp, stop, tac) {
+  const LD = (A && A.lead) || {};
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
+  const lines = lp.map(([l]) => l);
+  // ① 主導権争い：2車以上のラインの先頭（と番手）の公式記録
+  const pc = (a, b) => b ? `${a}/${b}` : "－";
+  const bar = (a, b) => b ? `<span class="pbar"><i style="width:${Math.round(a / b * 100)}%"></i></span>` : `<span class="pbar"></span>`;
+  const lead = lines.map((l, li) => {
+    const h = ent[l[0]] || {}, L = LD[h.name] || {}, bt = l[1] ? ent[l[1]] || {} : null, LB = bt ? LD[bt.name] || {} : {};
+    const sen = (h.nige || 0), mk = (h.makuri || 0);
+    return `<div class="ld"><div class="ldh"><span class="lrb">${li + 1}位</span>${l.map(c => `<span class="no">${c}</span>`).join("")}<b>${nm(l[0])}</b><span class="s">${esc(tac[l[0]] || h.style || "")}${l.length === 1 ? "・単騎" : ""}</span></div>
+      ${l.length === 1 ? "" : `<div class="ldg">
+        <span class="k">前受けから突っ張り</span>${bar(L.mae_b || 0, L.mae || 0)}<span class="v">${pc(L.mae_b || 0, L.mae || 0)}</span>
+        <span class="k">後ろから主導権</span>${bar(L.oth_b || 0, L.oth || 0)}<span class="v">${pc(L.oth_b || 0, L.oth || 0)}</span>
+        <span class="k">主導権の時の3着内</span>${bar(L.b_t3 || 0, L.b_n || 0)}<span class="v">${pc(L.b_t3 || 0, L.b_n || 0)}</span>
+        ${bt ? `<span class="k">番手${nm(l[1])}：前が主導権の時3着内</span>${bar(LB.bt3 || 0, LB.bn || 0)}<span class="v">${pc(LB.bt3 || 0, LB.bn || 0)}</span>` : ""}
+      </div>`}<div class="s">直近の決まり手 逃げ${sen}・捲り${mk}　S${h.S || 0}・B${h.B || 0}</div></div>`;
+  }).join("");
+  const leadSec = `<div class="sec2"><h3>主導権争い<span>公式記録（2025年以降）・ラインの先頭</span></h3>${lead}
+    <div class="s">突っ張り＝自分のラインがSを取って、そのまま最終バックを先頭（B）で通過した回数。後ろから主導権＝前受け以外のときにBを取った回数。</div></div>`;
+  // ② 選手：今日の戦力、決まり手、今節（無ければ前節）の公式記録
+  const riders = `<div class="sec2"><h3>選手<span>今節（初日は前節）の公式記録／タップで詳しく</span></h3>` + lines.map(l => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
+    const e = ent[c] || {};
+    const kim = [["逃げ", e.nige || 0, "#d0573a"], ["捲り", e.makuri || 0, "#2f7fc1"]].filter(q => q[1]).map(([k, v, col]) => `<span class="t c" style="background:${col}">${k}${v}</span>`).join("");
+    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""}　${esc(tac[c] || e.style || "")}</div></div>
+      <div class="sbx"><div><b>${e.S || 0}</b><small>S</small></div><div><b>${e.B || 0}</b><small>B</small></div></div></div>
+      <div class="gl">${kim ? `<span class="gk">決まり手</span>${kim}` : '<span class="s">直近の逃げ・捲りなし</span>'}</div>${powerRow(r, c)}${meetVid(e.name, null, true)}</div>
+      <div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
+      <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${meetHtml(e.name, null)}${h2hHtml(r, c, ent)}</div>`;
+  }).join("") + "</div>").join("") + `</div>`;
+  return resultHtml(r, ent) + nar +
+    `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +
+    leadSec + riders +
+    `<details class="sec2 odd"><summary><h3>オッズの動き・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${betPanel(r)}</details>`;
+}
+// ラインごとの「1着が出る」見込み（3連単オッズから）
+function lineWin(r, ent) {
+  const mv = M && M.races && M.races[r.race_id], v = mv && mv.v ? mv.v : r.odds, lines = (r.lines || []).filter(l => l && l.length);
+  const n = r.n || r.entries.length;
+  if (!v || !v.length || !lines.length) return "";
+  const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0), w1 = {};
+  let i = 0;
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) { if (a === b || b === c || a === c) continue; w1[a] = (w1[a] || 0) + inv[i++] / S; }
+  const rows = lines.map(l => [l, l.reduce((t, c) => t + (w1[c] || 0), 0)]).sort((x, y) => y[1] - x[1]);
+  return `<div class="lw">${rows.map(([l, p]) => `<div class="lwr"><span class="lwl">${l.map(c => `<span class="no">${c}</span>`).join("")}</span><span class="lwb"><i style="width:${Math.round(p * 100)}%"></i></span><b>${Math.round(p * 100)}%</b></div>`).join("")}
+    <div class="s">ラインから1着が出る見込み。下の展開をタップすると、その展開の目が出ます</div></div>`;
 }
 // 今日の戦力：土台の力（長い期間）×調子（直近）×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
 function powerRow(r, c) {
@@ -1280,17 +1341,20 @@ function drawToday() {
   const el = document.getElementById("today");
   if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
   const vs = venues();
-  if (!vs.length) { el.innerHTML = `<p class="note">${T.date} はS級のレースがありません。</p>`; return; }
+  if (!vs.length) { el.innerHTML = `<p class="note">${T.date} はレースがありません。</p>`; return; }
   const V = SEL.venue && vs.find(v => v.venue === SEL.venue);
   if (!V) {
     // 開催場の一覧（次のレースの締切が近い順。今日の分が終わった場は下へ）
-    el.innerHTML = `<h3 class="hd">開催中のレース（S級）</h3>` + vs.map(v => {
+    const card1 = v => {
       const r = v.next || v.races[v.races.length - 1];
       return `<div class="card vc ${v.next ? "" : "fin"}" onclick="go('${esc(v.venue)}', ${r.race_no})">
-        <div class="vl"><div class="vn">${esc(v.venue)}</div><div><span class="gb g${esc(v.grade || "")}">${esc(v.grade || "")}</span></div><div class="s">${esc(v.day)}</div></div>
+        <div class="vl"><div class="vn">${esc(v.venue)}</div><div><span class="gb g${esc(v.grade || "")}">${esc(v.grade || "")}</span></div><div class="s">${esc(v.day)}</div>${v.ns && v.ns < v.races.length ? `<div class="s">S級${v.ns}R</div>` : ""}</div>
         <div class="vr">${v.next ? `<div class="rn">${r.race_no}R</div><div class="s">発走 ${esc(r.start_time || "")}</div><div>${untilText(r)}</div>` : '<div class="s">本日の発売終了</div>'}</div>
         <div class="vx">›</div></div>`;
-    }).join("");
+    };
+    const sv = vs.filter(v => v.cls === "S"), av = vs.filter(v => v.cls === "A");
+    el.innerHTML = (sv.length ? `<h3 class="hd">S級の開催<span class="s">　映像分析あり</span></h3>` + sv.map(card1).join("") : "") +
+      (av.length ? `<h3 class="hd">A級・ガールズの開催<span class="s">　公式記録とオッズから展開を読む</span></h3>` + av.map(card1).join("") : "");
     return;
   }
   const r = V.races.find(x => x.race_no === SEL.race) || V.next || V.races[0];
