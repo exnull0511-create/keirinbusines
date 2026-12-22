@@ -61,6 +61,12 @@ details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-
 .sbx{display:flex;gap:4px;flex:0 0 auto}.sbx div{text-align:center;min-width:34px;border:1px solid var(--line);border-radius:6px;padding:1px 4px}.sbx b{display:block;font-size:15px;line-height:1.2}.sbx small{font-size:9px;color:var(--sub)}
 .lw{margin:4px 0 8px}.lwr{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}.lwl{flex:0 0 auto;min-width:76px}.lwb{flex:1;height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.lwb i{display:block;height:100%;background:var(--acc)}.lwr b{flex:0 0 38px;text-align:right}
 .mk1{border:2px solid var(--acc);border-radius:12px;padding:8px 10px}.mk1 .mkt{border:0;padding:0}
+.fm{margin:4px 0 6px}.mkt .mtc .fmh,.mkt .mtc .fmc{display:flex;margin:0}.mkt .mtc .fc{display:inline-flex;margin:0}.mkt .mtc .fmh .no{display:inline-block;margin:0}.fmr{display:flex;align-items:flex-start;gap:6px;padding:4px 0;border-top:1px dotted var(--line)}.fmr:first-child{border-top:0}
+.fmh{flex:0 0 auto;display:flex;align-items:center;gap:1px;padding-top:3px}.fmh i{font-style:normal;color:var(--sub);font-size:11px;margin:0 1px}.fmh .no{margin-right:0}
+.fmc{display:flex;flex-wrap:wrap;gap:4px}.fc{display:inline-flex;flex-direction:column;align-items:center;min-width:34px;border:1px solid var(--line);border-radius:6px;padding:1px 3px;background:var(--card)}
+.fc b{font-size:14px;line-height:1.2}.fc small{font-size:10px;color:var(--sub)}.fc.win{background:var(--gold);border-color:var(--gold)}.fc.win small{color:#000}.fc.win b{color:#000}
+details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:8px}.hitb{display:inline-block;background:var(--gold);color:#000;font-weight:800;font-size:11px;border-radius:5px;padding:0 6px;margin-right:4px}
+.hitn{font-size:12px;margin:4px 0;padding:5px 8px;border-radius:6px;background:color-mix(in srgb,var(--gold) 22%,transparent)}
 .rec2{border-bottom:1px dashed var(--line);padding:6px 0;font-size:13px}.rec2 .h{display:flex;justify-content:space-between}
 .race.fin{opacity:1}.res{font-size:13px;padding:8px 10px;margin:4px 0 8px;border-radius:8px;border:2px solid var(--acc)}
 .rk{display:inline-block;font-size:11px;font-weight:800;border-radius:5px;padding:0 5px;margin-left:3px;border:1px solid var(--line)}
@@ -763,6 +769,10 @@ function marketTenkai(r, ent) {
   const inv = v.map(o => o > 0 ? 1 / o : 0), S = inv.reduce((a, b) => a + b, 0);
   if (!S) return "";
   const G = {}, W = lines.map(() => 0); let i = 0;
+  // 終わったレース：的中の目（3連単の1〜3着）と、それが入っている展開
+  const RX = RES[r.race_id], wo = RX && RX.order && RX.order.length >= 3 ? RX.order.slice(0, 3).map(y => y.car).join("-") : null;
+  const wpay = RX && (RX.refund || []).find(p => p.bet === "3連単");
+  let wk = null, wq = 0, wodds = null;
   for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) {
     if (a === b || b === c || a === c) continue;
     W[lid[a]] += inv[i] / S;
@@ -771,6 +781,7 @@ function marketTenkai(r, ent) {
     const k = t === "TK" ? "TK" : lid[a] + t;
     const g = G[k] || (G[k] = {li: lid[a], t, a, q: 0, c: []});
     g.q += inv[i] / S;
+    if (wo && `${a}-${b}-${c}` === wo) { wk = k; wodds = v[i]; }
     if (v[i] >= 30 && v[i] < 300) g.c.push([`${a}-${b}-${c}`, v[i]]);
     i++;
   }
@@ -787,23 +798,32 @@ function marketTenkai(r, ent) {
   const body = top.map((g, k) => {
     const who = g.t === "TK" ? seq(lines.filter(l => l.length === 1).flat()) : `${seq(lines[g.li])}`;
     const lab = g.t === "TK" ? TKN.TK : g.t === "T3" ? TKN.T3 : `${nm(lines[g.li][g.t[0] === "L" ? 0 : 1])}：${TKN[g.t]}`;
-    const cs = g.c.sort((x, y) => x[1] - y[1]), st = stOf(g);
+    const cs = g.c.sort((x, y) => x[0].localeCompare(y[0], "ja", {numeric: true})), st = stOf(g), hitG = wk && (g.t === "TK" ? "TK" : g.li + g.t) === wk;
     // この売れ方での過去の実績：実際に決まった割合と市場の見込み、30〜300倍を全部買ったときの回収
     const tag = st && st.n >= 300 ? (st.occ >= st.q * 1.1 ? ' <span class="hot">この売れ方では出やすい</span>' : st.occ <= st.q * 0.9 ? ' <span class="cold">出にくい</span>' : "") : "";
     const sl = st ? `<br><span class="mts">過去 ${st.occ}%（市場の平均${st.q}%）${st.pts ? `・回収${st.roi}%` : ""}${st.n < 300 ? `・${st.n}R` : ""}</span>` : "";
     const sd = st ? `<div class="mst">この売れ方（${esc(pat)}）の過去${st.n.toLocaleString()}レース：この展開で決まった ${st.occ}%（市場の見込み ${st.q}%）。` +
       (st.pts ? `30〜300倍の目を全部買うと（1レース平均${st.ppr}点）的中率 ${st.hit}%・回収率 ${st.roi}%。` : "30〜300倍の目はほぼ無し。") +
       (st.n < 300 ? "レース数が少なく偶然の幅が大きい。" : "") + "</div>" : "";
-    return `<details data-k="mt${g.t === "TK" ? "TK" : g.li + g.t}"><summary><span class="mtl">${who}</span><span class="mtt">${lab}${tag}${sl}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
-      <div class="mtc">${sd}${cs.length ? `この展開の30〜300倍の目（${cs.length}点・安い順）<br>` + cs.slice(0, 24).map(([c, o]) => `<span>${c} ${o}倍</span>`).join("") + (cs.length > 24 ? `<span class="s">ほか${cs.length - 24}点</span>` : "") +
-        `<br><button type="button" onclick="tkFill('${r.race_id}','${k}')">この${Math.min(cs.length, 24)}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜300倍の目がありません</span>'}</div></details>`;
+    return `<details data-k="mt${g.t === "TK" ? "TK" : g.li + g.t}"${hitG ? ' class="hitg"' : ""}><summary><span class="mtl">${who}</span><span class="mtt">${hitG ? '<span class="hitb">的中</span>' : ""}${lab}${tag}${sl}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
+      <div class="mtc">${sd}${hitG ? `<div class="hitn">的中 ${esc(wo)}${wodds ? `（この時点のオッズ ${wodds}倍）` : ""}${wpay ? `　払戻 <b>${Number(wpay.payout || 0).toLocaleString()}円</b>` : ""}${wodds && (wodds < 30 || wodds >= 300) ? "　※30〜300倍の外" : ""}</div>` : ""}${cs.length ? `この展開の30〜300倍の目（${cs.length}点）　<span class="s">1着→2着ごとに、3着の車番と倍率</span>` + fmRows(cs, wo) +
+        `<button type="button" onclick="tkFill('${r.race_id}','${k}')">この${cs.length}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜300倍の目がありません</span>'}</div></details>`;
   }).join("");
-  TKC[r.race_id] = top.map(g => g.c.slice(0, 24).map(x => x[0]));
+  TKC[r.race_id] = top.map(g => g.c.map(x => x[0]));
+  // 決まった展開が上位8つに入っていないとき
+  const wg = wk && G[wk], miss = wg && !top.includes(wg) ? `<div class="hitn">決まった展開：${wg.t === "TK" ? TKN.TK : wg.t === "T3" ? TKN.T3 : `${nm(lines[wg.li][wg.t[0] === "L" ? 0 : 1])}：${TKN[wg.t]}`}（市場の見込み ${(wg.q * 100).toFixed(1)}%・上位8つの外）　的中 ${esc(wo)}${wodds ? ` ${wodds}倍` : ""}${wpay ? `　払戻 ${Number(wpay.payout || 0).toLocaleString()}円` : ""}</div>` : "";
   const src = useFr ? `${esc(fr.at)}時点（取り直し）のオッズ` : mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
   const btn = isDone(r) || !r.url ? "" : `<div><button type="button" onclick="refreshOdds('${r.race_id}')">最新オッズで取り直す</button> <span class="s" id="fr-${r.race_id}"></span></div>`;
-  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${btn}${body}
+  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${btn}${body}${miss}
     <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。
     「過去」は今と同じ売れ方（${esc(pat)}${PS ? `、過去${PS.races.toLocaleString()}レース` : ""}）で、同じ順位のラインの同じ展開が実際に決まった割合と、その展開の30〜300倍の目を全部買ったときの回収率（確定オッズでの計算。${TSTAT ? esc(TSTAT.from) + "〜" + esc(TSTAT.to) : "集計の読み込み中"}）。全体の平均は約75%。</div></div>`;
+}
+// 買い目を「1着→2着」ごとに1行にまとめ、3着を車番順に並べる（的中の目は色付き）
+function fmRows(cs, wo) {
+  const by = {};
+  for (const [c, o] of cs) { const [a, b, d] = c.split("-"); (by[a + "-" + b] = by[a + "-" + b] || []).push([d, o, c === wo]); }
+  return `<div class="fm">${Object.entries(by).map(([ab, xs]) => { const [a, b] = ab.split("-");
+    return `<div class="fmr"><span class="fmh"><span class="no">${a}</span><i>→</i><span class="no">${b}</span><i>→</i></span><span class="fmc">${xs.map(([d, o, w]) => `<span class="fc${w ? " win" : ""}"><b>${d}</b><small>${o >= 100 ? Math.round(o) : o}</small></span>`).join("")}</span></div>`; }).join("")}</div>`;
 }
 const TKC = {};
 function tkFill(rid, k) {
