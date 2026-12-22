@@ -37,6 +37,8 @@ jobs:
         run: python -m ai.paper --data data || true
       - name: 予想アシストの「市場が見ている展開」の売れ方ごとの実績（全期間を集計し直す）
         run: python -m ai.tenkai_stats --data data || true
+      - name: 重ねた条件のペーパートレード（記録だけ。先頭押し切りの展開×333バンク×映像×締切前の動き）
+        run: python -m ai.stack --data data || true
       - name: 予想アシストの今日の材料を作り直す（オッズ監視が朝に作った時点では、前日の結果がまだ入っていないため。今節の記録・今日の戦力）
         run: python -m ai.assist pairs --data data --date "$(TZ=Asia/Tokyo date +%F)" || true
       - if: always()

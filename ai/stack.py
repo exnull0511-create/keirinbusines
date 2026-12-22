@@ -1,0 +1,239 @@
+"""重ねた条件のペーパートレード（記録だけ。推奨ではない。買い方H/Iとは別）
+
+ねらい
+  これまでの検証で見つかった「小さな偏り」を重ねると、控除率（約25%）を超えるかを、締切前のオッズで確かめる。
+  - 土台（A）：市場が見ている展開の1位が「先頭が押し切り・番手が2着」（同じラインの先頭→番手）で、その見込みが35%以上。
+              過去の確定オッズでは、この展開は見込みの1.11〜1.16倍決まっている（2024〜2026、前後半で安定）。
+  - 重ねる条件
+      B 333バンク（前橋・松戸・伊東・奈良・小田原・防府・富山）。先頭の1着が見込みより多く、番手の1着が少ない場。
+      C 映像：そのラインの先頭が、前回までの映像（直近8走、3走以上）で「先行・カマシ」を20%以上している（S級だけ。無ければ判定なし）。
+      D 締切前の動き：締切10分前ごろ→3分前ごろで、この展開の見込みが下がっていない（お金が抜けていない）。
+  - 買い目（どちらも1点100円として記録）
+      全目：1着＝その先頭、2着＝その番手、3着＝残り全員
+      穴目：そのうち締切3分前ごろのオッズが30〜300倍の目
+      均等払戻：全目を、どれが当たっても払戻がほぼ同じになるように配分（安い目に多く）。1レース100円あたりの払戻で記録
+  オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
+  この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
+
+使い方
+  python -m ai.stack --data data          # 締切前オッズのある全日付を作り直す（毎朝の collect-daily のあと）
+
+保存先（data ブランチ）
+  paper_stack/YYYY-MM-DD.jsonl   1行1レース（土台Aを満たしたレースだけ）
+     {"race_id", "date", "venue", "cls"（S/A/C）, "line"（[先頭, 番手]）, "share"（この展開の見込み）, "share0"（10分前ごろ）,
+      "fav"（1番人気の目の倍率）, "B", "C"（True/False/None）, "D", "at"（使ったオッズの時刻）, "min"（締切何分前）,
+      "all": {"pts", "ret"}, "ana": {"pts", "ret"}（点数と払戻（円）。100円×点数が投資）, "dutch"（均等払戻で100円買ったときの払戻（円））, "win"（結果の1-2-3着）, "hit"（この展開で決まったか）}
+  paper_stack/summary.json
+     {"updated_at", "from", "to", "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
+        "all": {"pts", "ret", "roi", "hits"}, "ana": {...}, "dutch": {"roi"}, "months": {YYYY-MM: {"races", "all_roi", "ana_roi"}}}}}
+"""
+import argparse
+import collections
+import gzip
+import itertools
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+
+BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
+SHARE_MIN = 0.35
+LO, HI = 30, 300
+JST = timezone(timedelta(hours=9))
+RULES = {"A 土台": "", "A+B 333バンク": "B", "A+C 映像で自力": "C", "A+D 締切前に抜けていない": "D",
+         "A+B+D": "BD", "A+C+D": "CD", "A+B+C": "BC", "A+B+C+D": "BCD"}
+
+
+def load_races(data, dates):
+    """日付ごとの結果つきレース {race_id: レース}"""
+    out = {}
+    for d in dates:
+        f = Path(data) / "races" / d[:4] / f"{d}.jsonl.gz"
+        if not f.exists():
+            continue
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            try:
+                r = json.loads(line)
+            except ValueError:
+                continue
+            if r.get("result"):
+                out[r["race_id"]] = r
+    return out
+
+
+def video_history(data):
+    """選手名 → [(日付, 映像での作戦)]（日付順）。映像分析の記録から"""
+    hist = collections.defaultdict(list)
+    names = {}
+    vids = []
+    for f in sorted((Path(data) / "video_karte").glob("*.jsonl.gz")):
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            try:
+                d = json.loads(line)
+            except ValueError:
+                continue
+            if (d.get("result") or {}).get("riders"):
+                vids.append(d)
+    need = sorted({d["date"] for d in vids if d.get("date")})
+    for rid, r in load_races(data, need).items():
+        names[rid] = {e["car"]: e["name"] for e in r.get("entries") or []}
+    seen = set()
+    for d in vids:
+        rid = d.get("race_id")
+        if rid in seen or rid not in names:
+            continue
+        seen.add(rid)
+        for x in d["result"]["riders"]:
+            nm = names[rid].get(x.get("car"))
+            if nm:
+                hist[nm].append((d["date"], x.get("tactic")))
+    for v in hist.values():
+        v.sort()
+    return hist
+
+
+def snapshot(f, nv):
+    """締切前オッズの時系列から、10分前ごろの最初と、2〜5分前の最後の時点"""
+    pts = []
+    for line in gzip.open(f, "rt", encoding="utf-8"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("v") and len(d["v"]) == nv and d.get("min_to_close") is not None:
+            pts.append(d)
+    early = [p for p in pts if 8 <= p["min_to_close"] <= 13]
+    late = [p for p in pts if 2 <= p["min_to_close"] <= 5]
+    return (early[0] if early else None), (late[-1] if late else None)
+
+
+def groups(v, lines, n):
+    """3連単の各目を「勝つライン×決まり方」に分け、見込みを足す（予想アシストの marketTenkai と同じ分け方）"""
+    lid, pos, sz = {}, {}, {}
+    for i, l in enumerate(lines):
+        for j, c in enumerate(l):
+            lid[c], pos[c], sz[c] = i, j, len(l)
+    inv = [1 / o if o and o > 0 else 0 for o in v]
+    s = sum(inv)
+    if not s:
+        return None
+    G = collections.defaultdict(float)
+    for (a, b, c), x in zip(itertools.permutations(range(1, n + 1), 3), inv):
+        if sz[a] == 1:
+            k = "TK"
+        else:
+            t = "T3" if pos[a] >= 2 else ("LB" if lid[a] == lid[b] and pos[b] == 1 else "LX") if pos[a] == 0 else \
+                ("BL" if lid[a] == lid[b] and pos[b] == 0 else "BX")
+            k = f"{lid[a]}{t}"
+        G[k] += x / s
+    return G
+
+
+def race_row(r, f, hist):
+    n = len(r.get("entries") or [])
+    lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
+    if n < 5 or sorted(c for l in lines for c in l) != list(range(1, n + 1)):
+        return None
+    perms = list(itertools.permutations(range(1, n + 1), 3))
+    e, t = snapshot(f, len(perms))
+    if not t:
+        return None
+    G = groups(t["v"], lines, n)
+    if not G:
+        return None
+    top = max(G, key=G.get)
+    if not top.endswith("LB") or G[top] < SHARE_MIN:
+        return None
+    L = lines[int(top[:-2])]
+    a, b = L[0], L[1]
+    G0 = groups(e["v"], lines, n) if e else None
+    name = {x["car"]: x["name"] for x in r["entries"]}
+    rt = r.get("race_type") or ""
+    cls = "S" if "S級" in rt else "C" if "チャレンジ" in rt else "A"
+    # C：映像での自力（S級だけ）。このレースより前の映像だけを使う
+    C = None
+    if cls == "S":
+        h = [tac for d, tac in hist.get(name.get(a), []) if d < r["date"]][-8:]
+        if len(h) >= 3:
+            C = sum(x in ("先行", "カマシ") for x in h) / len(h) >= 0.2
+    res = sorted([y for y in r["result"] if str(y.get("rank", "")).isdigit()], key=lambda y: int(y["rank"]))
+    win = "-".join(str(y["car"]) for y in res[:3]) if len(res) >= 3 else None
+    pay = 0
+    for p in r.get("refund") or []:
+        if p.get("bet") == "3連単" and win and str(p.get("combo")).replace("=", "-") == win:
+            pay = int(p.get("payout") or 0)
+    allc = [(f"{a}-{b}-{c}", o) for (x, y, c), o in zip(perms, t["v"]) if x == a and y == b]
+    ana = [(c, o) for c, o in allc if o and LO <= o < HI]
+    ret = lambda cs: pay if win and any(c == win for c, _ in cs) else 0
+    fav = min(o for o in t["v"] if o and o > 0)
+    # 均等払戻：締切前のオッズの逆数に比例して配分。当たった目に置いた割合 × 確定の払戻
+    inv = {c: 1 / o for c, o in allc if o and o > 0}
+    dutch = round(pay * inv[win] / sum(inv.values()), 1) if win in inv and pay else 0
+    return {"race_id": r["race_id"], "date": r["date"], "venue": r.get("venue"), "cls": cls, "line": [a, b],
+            "share": round(G[top], 4), "share0": round(G0[top], 4) if G0 and top in G0 else None, "fav": fav,
+            "B": r.get("venue") in BANK333, "C": C, "D": (G0 is not None and top in G0 and G[top] >= G0[top]),
+            "at": t.get("at"), "min": t.get("min_to_close"),
+            "all": {"pts": len(allc), "ret": ret(allc)}, "ana": {"pts": len(ana), "ret": ret(ana)}, "dutch": dutch,
+            "win": win, "hit": bool(win and win.split("-")[:2] == [str(a), str(b)])}
+
+
+def summarize(rows):
+    out = {}
+    for nm, need in RULES.items():
+        rs = [x for x in rows if all(x.get(k) is True for k in need)]
+        s = {"races": len(rs), "hit": sum(x["hit"] for x in rs), "exp": round(sum(x["share"] for x in rs), 2)}
+        s["ratio"] = round(s["hit"] / s["exp"], 3) if s["exp"] else None
+        for k in ("all", "ana"):
+            pts = sum(x[k]["pts"] for x in rs)
+            rt = sum(x[k]["ret"] for x in rs)
+            s[k] = {"pts": pts, "ret": rt, "roi": round(100 * rt / (pts * 100), 1) if pts else None,
+                    "hits": sum(1 for x in rs if x[k]["ret"])}
+        s["dutch"] = {"roi": round(sum(x.get("dutch", 0) for x in rs) / len(rs), 1) if rs else None}
+        mon = collections.defaultdict(list)
+        for x in rs:
+            mon[x["date"][:7]].append(x)
+        s["months"] = {m: {"races": len(v),
+                           "all_roi": round(100 * sum(x["all"]["ret"] for x in v) / max(1, 100 * sum(x["all"]["pts"] for x in v)), 1),
+                           "ana_roi": round(100 * sum(x["ana"]["ret"] for x in v) / max(1, 100 * sum(x["ana"]["pts"] for x in v)), 1)}
+                       for m, v in sorted(mon.items())}
+        out[nm] = s
+    return out
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--data", type=Path, default=Path("data"))
+    a = ap.parse_args(argv)
+    days = sorted(p.name for p in (a.data / "odds_ts").glob("20*") if p.is_dir())
+    races = load_races(a.data, days)
+    hist = video_history(a.data)
+    outdir = a.data / "paper_stack"
+    outdir.mkdir(parents=True, exist_ok=True)
+    allrows = []
+    for d in days:
+        rows = []
+        for f in sorted((a.data / "odds_ts" / d).glob("*.jsonl.gz")):
+            r = races.get(f.name[:-9])
+            if not r:
+                continue   # まだ結果が無い（当日など）
+            try:
+                x = race_row(r, f, hist)
+            except Exception as e:   # 1レースの失敗で全体を止めない
+                print(f"! 判定に失敗 {f.name} {e}", flush=True)
+                continue
+            if x:
+                rows.append(x)
+        if rows:
+            (outdir / f"{d}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
+        allrows += rows
+    summ = {"updated_at": datetime.now(JST).isoformat(timespec="seconds"),
+            "from": allrows[0]["date"] if allrows else None, "to": allrows[-1]["date"] if allrows else None,
+            "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
+            "rules": summarize(allrows)}
+    (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
+    for nm, s in summ["rules"].items():
+        print(f"{nm:18} {s['races']:4d}R 展開の的中{s['hit']:3d}（見込み{s['exp']}）"
+              f" 全目 回収{s['all']['roi']}%（{s['all']['hits']}回）　均等払戻 回収{s['dutch']['roi']}%　穴目 回収{s['ana']['roi']}%（{s['ana']['hits']}回）", flush=True)
+
+
+if __name__ == "__main__":
+    main()
