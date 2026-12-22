@@ -13,10 +13,10 @@
     キーは「順位＋型」（例 "2LB" ＝ 2番目に売れているラインの先頭が押し切り・番手が2着）か "TK"。
 オッズは確定オッズ（締切前に見るオッズとは少し違う）。ガールズは除く。
 保存先: DIR/assist/tenkai_stats.json
-  {"updated_at", "from", "to", "lo", "hi"（買い目のオッズの範囲 30〜399倍）,
+  {"updated_at", "from", "to", "lo", "hi"（買い目のオッズの範囲 30〜300倍）,
    "patterns": {パターン: {"races", "groups": {キー: {"n"（その展開に目があったレース数）, "q"（市場の見込みの平均%）,
-        "occ"（実際にその展開で決まった%）, "pts"（30〜399倍の目の点数）, "ppr"（1レースあたりの点数）, "hits"（的中したレース数）,
-        "hit"（的中率%＝その展開の30〜399倍を全部買って当たったレースの割合）, "roi"（回収率%）}}}}}
+        "occ"（実際にその展開で決まった%）, "pts"（30〜300倍の目の点数）, "ppr"（1レースあたりの点数）, "hits"（的中したレース数）,
+        "hit"（的中率%＝その展開の30〜300倍を全部買って当たったレースの割合）, "roi"（回収率%）}}}}}
 """
 import argparse
 import collections
@@ -28,7 +28,7 @@ from itertools import permutations
 from pathlib import Path
 
 JST = timezone(timedelta(hours=9))
-LO, HI = 30, 400   # 30倍以上・400倍未満（予想アシストの表示と同じ 30〜399倍）
+LO, HI = 30, 300
 
 
 def pattern(W, fav):
@@ -40,7 +40,7 @@ def pattern(W, fav):
 
 
 def race_groups(r):
-    """1レース分：(パターン, {キー: [市場の見込み, 30〜399倍の点数, 的中なら払戻（倍）]}, 決まった展開のキー)。使えなければ None"""
+    """1レース分：(パターン, {キー: [市場の見込み, 30〜300倍の点数, 的中なら払戻（倍）]}, 決まった展開のキー)。使えなければ None"""
     o = ((r.get("odds") or {}).get("3連単") or {})
     v, n = o.get("v"), o.get("n")
     lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
