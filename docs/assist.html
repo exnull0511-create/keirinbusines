@@ -782,7 +782,7 @@ function marketTenkai(r, ent) {
     const g = G[k] || (G[k] = {li: lid[a], t, a, q: 0, c: []});
     g.q += inv[i] / S;
     if (wo && `${a}-${b}-${c}` === wo) { wk = k; wodds = v[i]; }
-    if (v[i] >= 30 && v[i] < 300) g.c.push([`${a}-${b}-${c}`, v[i]]);
+    if (v[i] >= 30 && v[i] < 400) g.c.push([`${a}-${b}-${c}`, v[i]]);
     i++;
   }
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
@@ -799,24 +799,24 @@ function marketTenkai(r, ent) {
     const who = g.t === "TK" ? seq(lines.filter(l => l.length === 1).flat()) : `${seq(lines[g.li])}`;
     const lab = g.t === "TK" ? TKN.TK : g.t === "T3" ? TKN.T3 : `${nm(lines[g.li][g.t[0] === "L" ? 0 : 1])}：${TKN[g.t]}`;
     const cs = g.c.sort((x, y) => x[0].localeCompare(y[0], "ja", {numeric: true})), st = stOf(g), hitG = wk && (g.t === "TK" ? "TK" : g.li + g.t) === wk;
-    // この売れ方での過去の実績：実際に決まった割合と市場の見込み、30〜300倍を全部買ったときの回収
+    // この売れ方での過去の実績：実際に決まった割合と市場の見込み、30〜399倍を全部買ったときの回収
     const tag = st && st.n >= 300 ? (st.occ >= st.q * 1.1 ? ' <span class="hot">この売れ方では出やすい</span>' : st.occ <= st.q * 0.9 ? ' <span class="cold">出にくい</span>' : "") : "";
     const sl = st ? `<br><span class="mts">過去 ${st.occ}%（市場の平均${st.q}%）${st.pts ? `・回収${st.roi}%` : ""}${st.n < 300 ? `・${st.n}R` : ""}</span>` : "";
     const sd = st ? `<div class="mst">この売れ方（${esc(pat)}）の過去${st.n.toLocaleString()}レース：この展開で決まった ${st.occ}%（市場の見込み ${st.q}%）。` +
-      (st.pts ? `30〜300倍の目を全部買うと（1レース平均${st.ppr}点）的中率 ${st.hit}%・回収率 ${st.roi}%。` : "30〜300倍の目はほぼ無し。") +
+      (st.pts ? `30〜399倍の目を全部買うと（1レース平均${st.ppr}点）的中率 ${st.hit}%・回収率 ${st.roi}%。` : "30〜399倍の目はほぼ無し。") +
       (st.n < 300 ? "レース数が少なく偶然の幅が大きい。" : "") + "</div>" : "";
     return `<details data-k="mt${g.t === "TK" ? "TK" : g.li + g.t}"${hitG ? ' class="hitg"' : ""}><summary><span class="mtl">${who}</span><span class="mtt">${hitG ? '<span class="hitb">的中</span>' : ""}${lab}${tag}${sl}</span><span class="mtb"><i style="width:${Math.round(g.q / mx * 100)}%"></i></span><span class="mtp">${(g.q * 100).toFixed(1)}%</span></summary>
-      <div class="mtc">${sd}${hitG ? `<div class="hitn">的中 ${esc(wo)}${wodds ? `（この時点のオッズ ${wodds}倍）` : ""}${wpay ? `　払戻 <b>${Number(wpay.payout || 0).toLocaleString()}円</b>` : ""}${wodds && (wodds < 30 || wodds >= 300) ? "　※30〜300倍の外" : ""}</div>` : ""}${cs.length ? `この展開の30〜300倍の目（${cs.length}点）　<span class="s">1着→2着ごとに、3着の車番と倍率</span>` + fmRows(cs, wo) +
-        `<button type="button" onclick="tkFill('${r.race_id}','${k}')">この${cs.length}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜300倍の目がありません</span>'}</div></details>`;
+      <div class="mtc">${sd}${hitG ? `<div class="hitn">的中 ${esc(wo)}${wodds ? `（この時点のオッズ ${wodds}倍）` : ""}${wpay ? `　払戻 <b>${Number(wpay.payout || 0).toLocaleString()}円</b>` : ""}${wodds && (wodds < 30 || wodds >= 400) ? "　※30〜399倍の外" : ""}</div>` : ""}${cs.length ? `この展開の30〜399倍の目（${cs.length}点）　<span class="s">1着→2着ごとに、3着の車番と倍率</span>` + fmRows(cs, wo) +
+        `<button type="button" onclick="tkFill('${r.race_id}','${k}')">この${cs.length}点を採点欄に入れる</button>` : '<span class="s">この展開には30〜399倍の目がありません</span>'}</div></details>`;
   }).join("");
   TKC[r.race_id] = top.map(g => g.c.map(x => x[0]));
   // 決まった展開が上位8つに入っていないとき
   const wg = wk && G[wk], miss = wg && !top.includes(wg) ? `<div class="hitn">決まった展開：${wg.t === "TK" ? TKN.TK : wg.t === "T3" ? TKN.T3 : `${nm(lines[wg.li][wg.t[0] === "L" ? 0 : 1])}：${TKN[wg.t]}`}（市場の見込み ${(wg.q * 100).toFixed(1)}%・上位8つの外）　的中 ${esc(wo)}${wodds ? ` ${wodds}倍` : ""}${wpay ? `　払戻 ${Number(wpay.payout || 0).toLocaleString()}円` : ""}</div>` : "";
   const src = useFr ? `${esc(fr.at)}時点（取り直し）のオッズ` : mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
   const btn = isDone(r) || !r.url ? "" : `<div><button type="button" onclick="refreshOdds('${r.race_id}')">最新オッズで取り直す</button> <span class="s" id="fr-${r.race_id}"></span></div>`;
-  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${btn}${body}${miss}
+  return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜399倍の目</div>${btn}${body}${miss}
     <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。
-    「過去」は今と同じ売れ方（${esc(pat)}${PS ? `、過去${PS.races.toLocaleString()}レース` : ""}）で、同じ順位のラインの同じ展開が実際に決まった割合と、その展開の30〜300倍の目を全部買ったときの回収率（確定オッズでの計算。${TSTAT ? esc(TSTAT.from) + "〜" + esc(TSTAT.to) : "集計の読み込み中"}）。全体の平均は約75%。</div></div>`;
+    「過去」は今と同じ売れ方（${esc(pat)}${PS ? `、過去${PS.races.toLocaleString()}レース` : ""}）で、同じ順位のラインの同じ展開が実際に決まった割合と、その展開の30〜399倍の目を全部買ったときの回収率（確定オッズでの計算。${TSTAT ? esc(TSTAT.from) + "〜" + esc(TSTAT.to) : "集計の読み込み中"}）。全体の平均は約75%。</div></div>`;
 }
 // 買い目を「1着→2着」ごとに1行にまとめ、3着を車番順に並べる（的中の目は色付き）
 function fmRows(cs, wo) {
