@@ -178,6 +178,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kkv{flex-basis:100%;padding-left:26px}
 .fs{margin:6px 0 10px}.tc{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}.tch{font-size:14px}.tch b{display:inline-block;background:var(--acc);color:var(--bg);border-radius:5px;padding:0 6px;margin-right:4px}
 .tq{margin:5px 0;font-size:13px;font-weight:700}.kv{display:flex;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}.kl{flex:0 0 32px;font-weight:800;color:var(--sub)}.bkr{margin-bottom:3px}
+.kcr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:4px}.kcr .cb{padding:0 6px}
 .pw{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px}.pwl{font-size:12px;font-weight:700;color:var(--sub)}.pwb{flex:1;max-width:140px;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}.pwb i{display:block;height:100%;background:#2f6fb5}
 .sp .kl{flex:0 0 auto}.sp{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12.5px;margin:4px 0}.spc{white-space:nowrap}.spc.up2{color:#c0392b;font-weight:800}.spc.dn2{color:#2f6fb5}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
 .cr{display:flex;align-items:center;gap:6px;margin-top:4px;font-size:12px}.cr .cb{font-size:13px;padding:1px 8px}.cb.fl{background:#888}
@@ -1320,7 +1321,16 @@ function powerRow(r, c) {
   const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}`;
+}
+// 勝ち切り力（これまで1着がオッズの見込みより多いか）と節目の印（ai/power.py）。過去の検証で、次の走の1着が見込みとずれたもの
+function kachiRow(P) {
+  if (P.kc === undefined) return "";
+  const k = P.kc, t = k == null ? null : k >= 1.10 ? ["up", "上位1割"] : k >= 0.71 ? ["up", "上位2割"] : k <= -1.20 ? ["dn", "下位1割"] : k <= -0.81 ? ["dn", "下位2割"] : ["fl", "ふつう"];
+  const good = {"降級初戦": 1, "地元初日": 1};
+  const ev = (P.ev || []).map(e => `<span class="cb ${good[e] ? "up" : "dn"}">${esc(e)}</span>`).join("");
+  const kc = t ? `<span class="cb ${t[0]}">勝ち切り ${t[1]}</span><span class="s">1着${P.kw}回／見込み${P.ke}回</span>` : `<span class="s">勝ち切り：記録が少なく判定なし</span>`;
+  return `<div class="kcr">${kc}${ev}</div>`;
 }
 // 調子の1行表示（印・点数・いちばん大きい理由）
 function condRow(x) {

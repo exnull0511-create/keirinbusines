@@ -12,6 +12,9 @@
       全目：1着＝その先頭、2着＝その番手、3着＝残り全員
       穴目：そのうち締切3分前ごろのオッズが30〜300倍の目
       均等払戻：全目を、どれが当たっても払戻がほぼ同じになるように配分（安い目に多く）。1レース100円あたりの払戻で記録
+  - 別の記録（2026-12-22 から）：単騎×勝ち切り力の上位2割（ai/power.py の点数 0.71 以上。前日までの記録で計算）。
+      その選手を1着にした目を、全目・穴目（30〜300倍）・均等払戻で記録。過去（確定オッズ）は半年ごとに回収82〜111%、
+      1着は見込みの1.07〜1.15倍。ただし多くの切り方から選んだ結果なので、良く出すぎている可能性がある。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -23,6 +26,7 @@
      {"race_id", "date", "venue", "cls"（S/A/C）, "line"（[先頭, 番手]）, "share"（この展開の見込み）, "share0"（10分前ごろ）,
       "fav"（1番人気の目の倍率）, "B", "C"（True/False/None）, "D", "at"（使ったオッズの時刻）, "min"（締切何分前）,
       "all": {"pts", "ret"}, "ana": {"pts", "ret"}（点数と払戻（円）。100円×点数が投資）, "dutch"（均等払戻で100円買ったときの払戻（円））, "win"（結果の1-2-3着）, "hit"（この展開で決まったか）}
+     単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
   paper_stack/summary.json
      {"updated_at", "from", "to", "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
         "all": {"pts", "ret", "roi", "hits"}, "ana": {...}, "dutch": {"roi"}, "months": {YYYY-MM: {"races", "all_roi", "ana_roi"}}}}}
@@ -38,6 +42,7 @@ from pathlib import Path
 BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
 SHARE_MIN = 0.35
 LO, HI = 30, 300
+KC_TOP2 = 0.71   # 勝ち切り力の上位2割の目安（ai/power.py と同じ）
 JST = timezone(timedelta(hours=9))
 RULES = {"A 土台": "", "A+B 333バンク": "B", "A+C 映像で自力": "C", "A+D 締切前に抜けていない": "D",
          "A+B+D": "BD", "A+C+D": "CD", "A+B+C": "BC", "A+B+C+D": "BCD"}
@@ -176,10 +181,74 @@ def race_row(r, f, hist):
             "win": win, "hit": bool(win and win.split("-")[:2] == [str(a), str(b)])}
 
 
+def kachi_snapshots(data, days):
+    """days の各日について、その日の朝（前日まで）の勝ち切り力 {日付: {選手名: 点数}}"""
+    from ai.power import kachi_add, kachi_score
+    K, LAST, snap = {}, {}, {}
+    want = sorted(days)
+    files = sorted((Path(data) / "races").glob("*/*.jsonl.gz"))
+    fi = 0
+    for d in want:
+        while fi < len(files) and files[fi].name[:10] < d:
+            for line in gzip.open(files[fi], "rt", encoding="utf-8"):
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if "ガールズ" not in (r.get("race_type") or "") and r.get("result"):
+                    kachi_add(K, LAST, r)
+            fi += 1
+        snap[d] = {nm: kachi_score(k) for nm, k in K.items()}
+    return snap
+
+
+def solo_rows(r, f, kc):
+    """単騎で勝ち切り力が上位2割の選手を1着にした目"""
+    n = len(r.get("entries") or [])
+    lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
+    solos = [l[0] for l in lines if len(l) == 1]
+    name = {x["car"]: x["name"] for x in r.get("entries") or []}
+    cand = [(c, kc.get(name.get(c))) for c in solos]
+    cand = [(c, k) for c, k in cand if k is not None and k >= KC_TOP2]
+    if n < 5 or not cand:
+        return []
+    perms = list(itertools.permutations(range(1, n + 1), 3))
+    _, t = snapshot(f, len(perms))
+    if not t:
+        return []
+    inv = [1 / o if o and o > 0 else 0 for o in t["v"]]
+    s = sum(inv) or 1
+    res = sorted([y for y in r["result"] if str(y.get("rank", "")).isdigit()], key=lambda y: int(y["rank"]))
+    win = "-".join(str(y["car"]) for y in res[:3]) if len(res) >= 3 else None
+    pay = 0
+    for p in r.get("refund") or []:
+        if p.get("bet") == "3連単" and win and str(p.get("combo")).replace("=", "-") == win:
+            pay = int(p.get("payout") or 0)
+    rt = r.get("race_type") or ""
+    out = []
+    for c, k in cand:
+        allc = [(f"{x}-{y}-{z}", o) for (x, y, z), o in zip(perms, t["v"]) if x == c and o and o > 0]
+        ana = [(cc, o) for cc, o in allc if LO <= o < HI]
+        ret = lambda cs: pay if win and any(cc == win for cc, _ in cs) else 0
+        iv = {cc: 1 / o for cc, o in allc}
+        p1 = sum(x for (a, _, _), x in zip(perms, inv) if a == c) / s
+        out.append({"kind": "solo", "race_id": r["race_id"], "date": r["date"], "venue": r.get("venue"),
+                    "cls": "S" if "S級" in rt else "C" if "チャレンジ" in rt else "A", "car": c, "kc": round(k, 2),
+                    "p1": round(p1, 4), "share": round(p1, 4), "at": t.get("at"), "min": t.get("min_to_close"),
+                    "all": {"pts": len(allc), "ret": ret(allc)}, "ana": {"pts": len(ana), "ret": ret(ana)},
+                    "dutch": round(pay * iv[win] / sum(iv.values()), 1) if win in iv and pay else 0,
+                    "win": win, "hit": bool(win and win.split("-")[0] == str(c))})
+    return out
+
+
 def summarize(rows):
     out = {}
-    for nm, need in RULES.items():
-        rs = [x for x in rows if all(x.get(k) is True for k in need)]
+    lb = [x for x in rows if x.get("kind", "LB") == "LB"]
+    solo = [x for x in rows if x.get("kind") == "solo"]
+    sets = [(nm, [x for x in lb if all(x.get(k) is True for k in need)]) for nm, need in RULES.items()]
+    sets += [("単騎×勝ち切り上位2割", solo), ("単騎×勝ち切り上位2割（S級）", [x for x in solo if x["cls"] == "S"]),
+             ("単騎×勝ち切り上位2割（A級・チャレンジ）", [x for x in solo if x["cls"] != "S"])]
+    for nm, rs in sets:
         s = {"races": len(rs), "hit": sum(x["hit"] for x in rs), "exp": round(sum(x["share"] for x in rs), 2)}
         s["ratio"] = round(s["hit"] / s["exp"], 3) if s["exp"] else None
         for k in ("all", "ana"):
@@ -206,6 +275,7 @@ def main(argv=None):
     days = sorted(p.name for p in (a.data / "odds_ts").glob("20*") if p.is_dir())
     races = load_races(a.data, days)
     hist = video_history(a.data)
+    kcs = kachi_snapshots(a.data, days)
     outdir = a.data / "paper_stack"
     outdir.mkdir(parents=True, exist_ok=True)
     allrows = []
@@ -222,6 +292,10 @@ def main(argv=None):
                 continue
             if x:
                 rows.append(x)
+            try:
+                rows += solo_rows(r, f, kcs.get(d, {}))
+            except Exception as e:
+                print(f"! 単騎の判定に失敗 {f.name} {e}", flush=True)
         if rows:
             (outdir / f"{d}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
         allrows += rows
@@ -231,7 +305,7 @@ def main(argv=None):
             "rules": summarize(allrows)}
     (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
     for nm, s in summ["rules"].items():
-        print(f"{nm:18} {s['races']:4d}R 展開の的中{s['hit']:3d}（見込み{s['exp']}）"
+        print(f"{nm:18} {s['races']:4d}件 的中{s['hit']:3d}（見込み{s['exp']}）"
               f" 全目 回収{s['all']['roi']}%（{s['all']['hits']}回）　均等払戻 回収{s['dutch']['roi']}%　穴目 回収{s['ana']['roi']}%（{s['ana']['hits']}回）", flush=True)
 
 

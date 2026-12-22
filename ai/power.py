@@ -11,13 +11,22 @@
   - 展開の得意・苦手：役割（先頭・番手・3番手・単騎）ごとに、自分のラインの先頭が主導権（B）を取ったとき／取れなかったときの
     3着内の実際と、オッズの見込みの比（2025年以降）。先頭の選手はこの差が次の期間にも続く（相関0.42）。番手はほぼ続かない（0.06）。
 
+  - 勝ち切り力：2024年以降の全レース（ガールズ以外）で、選手ごとに「1着の回数 − オッズ（確定3連単）から見た1着の見込み」を
+    偶然の幅（√(見込み＋2)）で割った点数。各レースより前の記録だけで数えて 2025/1〜 の約34万走で確かめると、
+    上位1割は1着が見込みの1.07倍、下位1割は0.87倍（半年ごとの3期間とも同じ向き）。番手で下位2割は0.89倍。
+    目安：1.10以上＝上位1割、0.71以上＝上位2割、−0.81以下＝下位2割、−1.20以下＝下位1割（見込みの合計が3回以上の選手だけ）。
+  - 節目：前走で落車・失格（次の走の1着は見込みの0.88〜0.90倍）、A級→S級の昇級初戦（0.75〜0.90倍）、30日以上ぶり（0.80〜0.92倍）、
+    S級→A級の降級初戦（1.01〜1.06倍）、地元の開催の初日（1.04倍）。確定オッズでの検証で、点数が少ないものもある。
+
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
   （普段は ai.assist の build_pairs から呼ばれる）
 
 出力（assist/日付.json に追加）
   "power": {race_id: {車番: {"p1", "p3"（今日のメンバーでの1着・3着内の見込み）, "rl"（土台、1500が平均）,
-                           "cond"（調子。±45で↑↓、±80で↑↑↓↓）, "mark"（↑↑↑→↓↓↓）, "rl_rk"（レース内の土台の順位）}}}
+                           "cond"（調子。±45で↑↓、±80で↑↑↓↓）, "mark"（↑↑↑→↓↓↓）, "rl_rk"（レース内の土台の順位）,
+                           "kc"（勝ち切り力の点数。記録が少ないと null）, "kw", "ke"（これまでの1着の回数と見込み）,
+                           "ev"（節目の印のリスト。例 ["落車明け", "昇級初戦", "45日ぶり", "降級初戦", "地元初日"]）}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
 """
 import argparse
@@ -30,11 +39,71 @@ from pathlib import Path
 
 KL, KS = 6.0, 32.0                      # 土台と今の強さの動く速さ
 W_RL, W_COND, W_SC = 1.651, 0.792, 10.615   # 1着の見込みの重み（100点あたり。得点は100点あたり）
+KC_TOP1, KC_TOP2, KC_LOW2, KC_LOW1 = 1.10, 0.71, -0.81, -1.20   # 勝ち切り力の上位1割・上位2割・下位2割・下位1割の目安
+PREF = {'函館': '北海道', '青森': '青森', 'いわき平': '福島', '弥彦': '新潟', '前橋': '群馬', '取手': '茨城', '宇都宮': '栃木', '大宮': '埼玉',
+        '西武園': '埼玉', '京王閣': '東京', '立川': '東京', '松戸': '千葉', '千葉': '千葉', '川崎': '神奈川', '平塚': '神奈川', '小田原': '神奈川',
+        '伊東': '静岡', '静岡': '静岡', '名古屋': '愛知', '豊橋': '愛知', '岐阜': '岐阜', '大垣': '岐阜', '富山': '富山', '松阪': '三重',
+        '四日市': '三重', '福井': '福井', '奈良': '奈良', '向日町': '京都', '和歌山': '和歌山', '岸和田': '大阪', '玉野': '岡山', '広島': '広島',
+        '防府': '山口', '高松': '香川', '小松島': '徳島', '高知': '高知', '松山': '愛媛', '小倉': '福岡', '久留米': '福岡', '武雄': '佐賀',
+        '佐世保': '長崎', '別府': '大分', '熊本': '熊本'}
 SLOPE = 2.43   # 今の強さは土台より振れ幅が大きい（全選手で RS−1500 ≒ 2.43×(RL−1500)）。その分を差し引いて調子にする
 
 
 def _marks(c):
     return "↑↑" if c >= 80 else "↑" if c >= 45 else "↓↓" if c <= -80 else "↓" if c <= -45 else "→"   # 上下それぞれ約1割・約2割5分
+
+
+def kachi_add(K, LAST, r):
+    """1レース分を勝ち切り力（K: 選手名→[1着の回数, 見込み]）と最後の走（LAST: 選手名→(日付, 着, 級)）に足す"""
+    es = r.get("entries") or []
+    rank = {y.get("car"): str(y.get("rank") or "") for y in r.get("result") or []}
+    for e in es:
+        LAST[e["name"]] = (r["date"], rank.get(e["car"], ""), e.get("class") or "")
+    n = len(es)
+    v = ((r.get("odds") or {}).get("3連単") or {}).get("v") or []
+    if n < 5 or len(v) != n * (n - 1) * (n - 2):
+        return
+    p1 = collections.Counter()
+    s = 0.0
+    for (a, _, _), o in zip(itertools.permutations(range(1, n + 1), 3), v):
+        if o and o > 0:
+            p1[a] += 1 / o
+            s += 1 / o
+    if not s:
+        return
+    for e in es:
+        k = K.setdefault(e["name"], [0, 0.0])
+        k[0] += rank.get(e["car"]) == "1"
+        k[1] += p1[e["car"]] / s
+
+
+def kachi_score(k):
+    """[1着の回数, 見込み] → 点数（見込みの合計が3回未満は None）"""
+    if not k or k[1] < 3:
+        return None
+    return (k[0] - k[1]) / (k[1] + 2) ** 0.5
+
+
+def events(e, r, LAST, today):
+    """節目の印（前走の落車・失格、昇級・降級の初戦、久しぶり、地元の初日）"""
+    out = []
+    last = LAST.get(e["name"])
+    cls = e.get("class") or ""
+    if last:
+        d0, rk, c0 = last
+        if rk in ("落", "失"):
+            out.append("落車明け" if rk == "落" else "失格明け")
+        if c0[:1] == "A" and cls[:1] == "S":
+            out.append("昇級初戦")
+        if c0[:1] == "S" and cls[:1] == "A":
+            out.append("降級初戦")
+        gap = (Date.fromisoformat(today) - Date.fromisoformat(d0)).days
+        if gap >= 30:
+            out.append(f"{gap}日ぶり")
+    pref = (e.get("pref") or "").replace("県", "").replace("府", "").replace("都", "")
+    if pref and PREF.get(r.get("venue")) == pref and str(r.get("race_id", ""))[10:12] == "01":
+        out.append("地元初日")
+    return out
 
 
 def ratings(data, until):
@@ -61,7 +130,9 @@ def ratings(data, until):
     RS = collections.defaultdict(lambda: 1500.0)
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
+    KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for dt, rid, es, r in races:
+        kachi_add(KC, LAST, r)
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
         for (na, fa), (nb, fb) in itertools.combinations(es, 2):
@@ -109,10 +180,10 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten
+    return RL, RS, NR, ten, KC, LAST
 
 
-def race_power(entries, RL, RS, NR):
+def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
     """今日のメンバーでの1着・3着内の見込み（3着内は1着の見込みを順に当てはめて計算）"""
     import math
     sc = [e.get("score") or 0 for e in entries]
@@ -141,14 +212,23 @@ def race_power(entries, RL, RS, NR):
     order = sorted(cars, key=lambda c: -rl[c])
     return {str(c): {"p1": round(p1[c], 4), "p3": round(p3[c], 4), "rl": round(rl[c]), "cond": round(cd[c]),
                      "mark": _marks(cd[c]) if NR[next(e["name"] for e in entries if e["car"] == c)] >= 20 else "—",
-                     "rl_rk": order.index(c) + 1} for c in cars}
+                     "rl_rk": order.index(c) + 1, **_kc(next(e for e in entries if e["car"] == c), K, LAST, r, today)} for c in cars}
+
+
+def _kc(e, K, LAST, r, today):
+    if K is None:
+        return {}
+    k = K.get(e["name"])
+    sc = kachi_score(k)
+    return {"kc": round(sc, 2) if sc is not None else None, "kw": k[0] if k else 0, "ke": round(k[1], 1) if k else 0,
+            "ev": events(e, r or {}, LAST, today) if today else []}
 
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST = ratings(data, d.isoformat())
     names = {e["name"] for r in todays for e in r.get("entries", [])}
-    power = {r["race_id"]: race_power(r["entries"], RL, RS, NR) for r in todays if r.get("entries")}
+    power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
     return power, tk
 
