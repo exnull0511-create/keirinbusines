@@ -1315,14 +1315,14 @@ function tenkaiMap(r, ent, lp) {
   for (const T of [...L2].sort((x, y) => (pT[y[0]] || 0) - (pT[x[0]] || 0))) {
     const rest = lines.filter(l => l !== T), h = T[0], b = T[1], oth = rest.map(l => l[0]);
     const tai = [T, ...rest].map(l => l.join("")).join("　");
-    const outs = [[`${nm(h)}が逃げ切り`, x => x.a === h && (x.b === b || oth.includes(x.b))],
-                  [`番手${nm(b)}が差す`, x => x.a === b && (x.b === h || oth.includes(x.b))]];
+    // 形は「誰が1着か」で決める。2着・3着は誰でも入れる（2着を絞ると、捲りの番手の2着などの筋の通る目が抜けるため。岸和田12Rの5-7）
+    const outs = [[`${nm(h)}が逃げ切り`, x => x.a === h], [`番手${nm(b)}が差す`, x => x.a === b]];
     if (T.length >= 3) outs.push([`3番手${nm(T[2])}が突っ込む`, x => x.a === T[2]]);
     rest.forEach((l, j) => {
       const k = l[0], w = rest.length === 1 ? "後ろから" : j === 0 ? "中団から" : j === rest.length - 1 ? "後方から" : "中団の後ろから";
       if (l.length === 1) { outs.push([`単騎${nm(k)}が${w}突っ込む`, x => x.a === k]); return; }
-      outs.push([`${nm(k)}が${w}捲る`, x => x.a === k && (x.b === l[1] || x.b === h || x.b === b)]);
-      outs.push([`${nm(k)}の捲りに乗った${nm(l[1])}が差す`, x => x.a === l[1] && x.b === k]);
+      outs.push([`${nm(k)}が${w}捲る`, x => x.a === k]);
+      outs.push([`${nm(k)}の捲りに乗った${nm(l[1])}が差す`, x => x.a === l[1]]);
     });
     const t = tm[h], tt = t ? `　主導権を取りに行く位置：打鐘前${Math.round(t[0] * 100)}%・打鐘${Math.round(t[1] * 100)}%・ホーム以降${Math.round(t[2] * 100)}%` : "";
     const items = outs.map(([lab, f]) => {
@@ -1343,7 +1343,7 @@ function tenkaiMap(r, ent, lp) {
       <div class="tmc">${x.an.length ? fmRows(x.an.map(y => [y.k, y.o]), wo) + `<button type="button" onclick="tmFill('${r.race_id}',${x.id})">この${x.an.length}点を採点欄に入れる</button>` : '<span class="s">この形には30〜300倍の目がありません</span>'}</div></details>`;
   }).join("")).join("");
   return `<div class="sec2"><h3>展開の地図<span>主導権ごとに、起こり得る形を全部</span></h3><div class="tmap"><div class="tmsum" id="tmsum-${r.race_id}">買い目を採点すると、どの形をカバーしていて、どこが抜けているかをここに表示します。</div>${html}
-    <div class="s">％＝その形で決まる目（1着と2着の組み合わせ）を、市場が見ている割合（${esc(o.src)}の3連単オッズから）。同じ目が別の主導権の形にも入るので、合計は100%を超える。
+    <div class="s">％＝その形で1着になる選手の1着を、市場が見ている割合（${esc(o.src)}の3連単オッズから）。オッズからは隊列までは分からないので、同じ選手の1着は、どの主導権の形でも同じ％になる（合計は100%を超える）。
     主導権の見込みは目安（${SH ? "公式記録のBの割合" : "出走表のBの割合"}）。どの形が起きるかを読むのは自分。地図は、1つの展開に気を取られて他の形を見落とさないためのもの。
     「配当がつく展開」＝市場の見込みが2〜12%で、30〜300倍の目が3点以上ある形。</div></div></div>`;
 }
@@ -1371,7 +1371,7 @@ function mapCover(r, combos) {
     if (!got.length && x.q >= 0.03) miss.push(x);
   });
   const tot = combos.reduce((a, k) => a + q(k), 0), sum = document.getElementById(`tmsum-${r.race_id}`);
-  const seen = new Set(), mo = miss.sort((a, b) => b.q - a.q).filter(x => !seen.has(x.lab) && seen.add(x.lab)).slice(0, 5).map(x => `${x.lab}（${(x.q * 100).toFixed(1)}%${x.an.length ? `・30〜300倍${x.an.length}点` : ""}）`).join("、");
+  const seen = new Set(), mo = miss.sort((a, b) => b.q - a.q).filter(x => !seen.has(x.keys[0]) && seen.add(x.keys[0])).slice(0, 5).map(x => `${x.lab}（${(x.q * 100).toFixed(1)}%${x.an.length ? `・30〜300倍${x.an.length}点` : ""}）`).join("、");
   if (sum) sum.innerHTML = `買い目${combos.length}点で、市場の見込みの合計 <b>${(tot * 100).toFixed(1)}%</b> をカバー。` +
     (mo ? `<br>市場が3%以上見ているのに<b>1点も買っていない形</b>：${mo}` : "<br>市場が3%以上見ている形は、どれも少なくとも1点は買っています。");
 }
