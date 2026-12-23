@@ -3,15 +3,15 @@
  "rules": {
   "H_混戦_人気ライン以外の先頭→番手": {
    "total": {
-    "races": 9,
-    "bets": 32,
+    "races": 19,
+    "bets": 64,
     "hits": 0,
     "payout": 0,
     "roi": 0.0
    },
    "months": {
     "2026-12": {
-     "bets": 32,
+     "bets": 64,
      "hits": 0,
      "payout": 0,
      "roi": 0.0
@@ -19,10 +19,10 @@
    },
    "drift": {
     "total": {
-     "bets": 32,
-     "ratio_mean": 1.044,
-     "ratio_median": 1.088,
-     "down": 0.188,
+     "bets": 64,
+     "ratio_mean": 1.033,
+     "ratio_median": 1.082,
+     "down": 0.312,
      "ev_final_mean": 0.0,
      "keep": 0.0,
      "threshold": 1.0
@@ -42,6 +42,15 @@
       "ratio_mean": 1.049,
       "ratio_median": 1.093,
       "down": 0.143,
+      "ev_final_mean": 0.0,
+      "keep": 0.0,
+      "threshold": 1.0
+     },
+     "2026-12-23": {
+      "bets": 32,
+      "ratio_mean": 1.022,
+      "ratio_median": 1.039,
+      "down": 0.438,
       "ev_final_mean": 0.0,
       "keep": 0.0,
       "threshold": 1.0
@@ -100,5 +109,5 @@
    "hits": []
   }
  },
- "generated_at": "2026-12-23T11:13:33+09:00"
+ "generated_at": "2026-12-24T08:09:19+09:00"
 }
