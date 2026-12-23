@@ -109,7 +109,7 @@ def events(e, r, LAST, today):
 def ratings(data, until):
     """until より前の全レースから、選手ごとの土台・今の強さ・走った数と、展開別の成績を作る"""
     data = Path(data)
-    races = []
+    races, allr = [], []
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
         if f.name[:10] >= until:
             continue
@@ -121,6 +121,7 @@ def ratings(data, until):
             if "ガールズ" in r.get("race_type", "") or not r.get("result"):
                 continue
             es = r.get("entries") or []
+            allr.append(r)   # 勝ち切り力と最後の走は、落車が多くて強さの計算から外すレースも含めて数える（落車明けを見落とさないため）
             fin = {y.get("car"): int(y["rank"]) for y in r["result"] if str(y.get("rank", "")).isdigit()}
             if len(es) < 5 or len(fin) < len(es) - 1:
                 continue
@@ -131,8 +132,9 @@ def ratings(data, until):
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
-    for dt, rid, es, r in races:
+    for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
         kachi_add(KC, LAST, r)
+    for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
         for (na, fa), (nb, fb) in itertools.combinations(es, 2):
