@@ -8,7 +8,11 @@
    10〜300倍の目だけ。オッズは3連単、車番の順列順（itertools.permutations）。
 2. 連係・対戦の実績（build_pairs）：当日の出走表と、2024-01 以降の過去のレースから assist/YYYY-MM-DD.json を作る。
    {"date", "races": {race_id: {
-      "pairs": [{"a", "b", "n", "onetwo", "both3", "b_ahead", "a_win", "chigire", "vid"}],   ライン内で前後に並ぶ2人（a が前）。過去に同じ並びで走った回数と結果
+      "pairs": [{"a", "b", "n", "onetwo", "both3", "b_ahead", "a_win", "chigire", "hanare", "vid"}],   ライン内で前後に並ぶ2人（a が前）。過去に同じ並びで走った回数と結果
+                 chigire/hanare＝映像で後ろの選手が「千切れた」「少し離れた（口が開いた）」回数（vid＝映像のあるレース数）
+      "chig": {車番: [{"date", "f"（千切れた／少し離れた）}]}   今日番手を走る選手が、直近7日以内に番手で千切れた・口が開いたレース（映像）
+         検証（S級の映像4,913ライン）：直近に千切れ・口が開いた番手は、先頭が後ろから仕掛けたとき次も38%（付いて行けた番手は30%）千切れ・口が開いた。
+         同じ先頭との連係で千切れたことがある組み合わせは30%（ほかは23〜25%）。2.5か月分の映像なので目安
       "h2h": {車番: [{"vs", "n", "w", "l"}]}}},                                                  同じレースを走った相手との先着・後着
     "meet": {選手名: [{"date", "day", "race_no", "race_type", "car", "rank", "kim", "sb", "lap", "lap_rk",
                        "role"（先頭/番手/3番手/単騎）, "line"（同じラインの車番、前から）, "tactic", "reason"（短評）, "rid"}]},
@@ -141,6 +145,8 @@ def build_pairs(data, d, todays):
     # 過去のレースを軽く読む（必要な項目だけ）
     pair = collections.defaultdict(list)    # (前, 後) -> [(前の着, 後の着, race_id, 後の選手の車番)]
     seen = collections.defaultdict(dict)    # 選手 -> {race_id: 着}
+    recent = collections.defaultdict(list)  # 番手を走った選手 -> [(race_id, 車番, 日付)]（直近7日）
+    since7 = (d - timedelta(days=7)).isoformat()
     lead = collections.defaultdict(lambda: {"mae": 0, "mae_b": 0, "oth": 0, "oth_b": 0, "nige": 0, "maku": 0,
                                             "b_n": 0, "b_t3": 0, "bn": 0, "bt3": 0, "bw": 0, "on": 0, "ot3": 0})
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
@@ -182,6 +188,8 @@ def build_pairs(data, d, todays):
                     else:
                         L["on"] += 1
                         L["ot3"] += rk.get(l[1], 99) <= 3
+                if len(l) >= 2 and r["date"] >= since7 and ent.get(l[1]) in names:
+                    recent[ent[l[1]]].append((r["race_id"], l[1], r["date"]))
                 for a, b in zip(l, l[1:]):
                     na, nb = ent.get(a), ent.get(b)
                     if na in names and nb in names:
@@ -203,11 +211,12 @@ def build_pairs(data, d, todays):
                 # 過去の同じ並びで、後ろの選手が映像で「千切れた」と記録された回数（映像を分析したレースの中で）
                 vv = [vid[x[2]].get(x[3]) for x in h if x[2] in vid and vid[x[2]].get(x[3])]
                 ch, nv = sum(v.get("follow") == "千切れた" for v in vv), len(vv)
+                hn = sum(v.get("follow") == "少し離れた" for v in vv)
                 pairs.append({"a": a, "b": b, "n": len(h),
                               "onetwo": sum({x[0], x[1]} == {1, 2} for x in h),
                               "both3": sum(x[0] <= 3 and x[1] <= 3 for x in h),
                               "a_win": sum(x[0] == 1 for x in h),
-                              "b_ahead": sum(x[1] < x[0] for x in h), "chigire": ch, "vid": nv})
+                              "b_ahead": sum(x[1] < x[0] for x in h), "chigire": ch, "hanare": hn, "vid": nv})
         h2h = {}
         for c, nm in ent.items():
             rows = []
@@ -221,7 +230,14 @@ def build_pairs(data, d, todays):
                 rows.append({"vs": c2, "n": len(common), "w": w, "l": len(common) - w})
             if rows:
                 h2h[c] = sorted(rows, key=lambda x: -x["n"])
-        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h}
+        chig = {}
+        for l in (r.get("line") or {}).get("lines") or []:
+            if len(l) >= 2 and ent.get(l[1]):
+                hs = [{"date": dt, "f": vid[rid][c]["follow"]} for rid, c, dt in sorted(recent.get(ent[l[1]], []), key=lambda x: x[2])
+                      if rid in vid and (vid[rid].get(c) or {}).get("follow") in ("千切れた", "少し離れた")]
+                if hs:
+                    chig[l[1]] = hs
+        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h, "chig": chig}
     p = data / "assist" / f"{d.isoformat()}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     try:

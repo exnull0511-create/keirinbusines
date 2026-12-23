@@ -836,7 +836,7 @@ function pairHtml(r, a, b) {
   const p = A && A.races && A.races[r.race_id] && A.races[r.race_id].pairs.find(x => x.a === a && x.b === b);
   if (!p) return "";
   if (!p.n) return `<div class="pr">${a}→${b} 同じ並びは初めて</div>`;
-  return `<div class="pr">${a}→${b} 同じ並び${p.n}回：ワンツー${p.onetwo}・2人とも3着内${p.both3}・前が1着${p.a_win}・後ろが先着${p.b_ahead}${p.vid ? `・映像で千切れ${p.chigire}/${p.vid}` : ""}</div>`;
+  return `<div class="pr">${a}→${b} 同じ並び${p.n}回：ワンツー${p.onetwo}・2人とも3着内${p.both3}・前が1着${p.a_win}・後ろが先着${p.b_ahead}${p.vid ? `・映像で千切れ${p.chigire}${p.hanare ? `・口が開いた${p.hanare}` : ""}/${p.vid}` : ""}</div>`;
 }
 function h2hHtml(r, c, ent) {
   const h = A && A.races && A.races[r.race_id] && A.races[r.race_id].h2h[c];
@@ -1321,7 +1321,20 @@ function powerRow(r, c) {
   const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${chigRow(r, c)}`;
+}
+// 番手の千切れの印（ai/assist.py の chig と pairs）。直近7日に番手で千切れた・口が開いた、この先頭との連係で千切れたことがある
+// 検証では、こういう番手は先頭が後ろから仕掛けたときに千切れやすかった（38%、ふつうは30%）。映像2.5か月分の目安
+function chigRow(r, c) {
+  const X = A && A.races && A.races[r.race_id];
+  if (!X) return "";
+  const L = (r.lines || []).find(l => l.length > 1 && String(l[1]) === String(c));
+  if (!L) return "";
+  const out = [], md = s => s.slice(5).replace("-", "/").replace(/^0/, "");
+  for (const h of (X.chig || {})[c] || []) out.push(`<span class="cb dn">直近${h.f === "千切れた" ? "千切れ" : "口が開いた"} ${md(h.date)}</span>`);
+  const p = (X.pairs || []).find(x => x.a === L[0] && x.b === L[1]);
+  if (p && p.vid && (p.chigire + (p.hanare || 0)) > 0) out.push(`<span class="cb dn">${L[0]}番との連係で千切れ ${p.chigire + (p.hanare || 0)}/${p.vid}</span>`);
+  return out.length ? `<div class="kcr">${out.join("")}<span class="s">後ろからの仕掛けに注意</span></div>` : "";
 }
 // 勝ち切り力（これまで1着がオッズの見込みより多いか）と節目の印（ai/power.py）。過去の検証で、次の走の1着が見込みとずれたもの
 function kachiRow(P) {
