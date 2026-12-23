@@ -1277,7 +1277,10 @@ function shudoHtml(r, ent) {
   if (!X || !ST || !isS(r)) return "";   // 位置の割合は S級の映像から作った数字なので S級だけ
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   const LB = ["打鐘前（長い距離）", "打鐘", "ホーム以降（短い距離）"], COL = ["#d0573a", "#e0a03a", "#2f7fc1"];
-  const rows = X.lines.map(x => `<span><span class="no">${x.car}</span>${nm(x.car)}<span class="s"> ${esc(x.tac)}</span>${x.tac === "自在" ? '<span class="jz">自在の先頭</span>' : ""}</span>
+  // 主導権の本命＝出走表のB（直近の主導権）が一番多い先頭。Bの合計の6割以上なら支配的（S級2024〜2026で1着は市場の見込みの1.13倍、五分なら1.09倍、その番手は0.96〜0.97倍）
+  const bs = X.lines.map(x => (ent[x.car] || {}).B || 0), bt = bs.reduce((a, b) => a + b, 0), bm = Math.max(...bs);
+  const hon = bt >= 3 && bs.filter(v => v === bm).length === 1 ? X.lines[bs.indexOf(bm)].car : null, dom = hon && bm / bt >= 0.6;
+  const rows = X.lines.map(x => `<span><span class="no">${x.car}</span>${nm(x.car)}<span class="s"> ${esc(x.tac)} B${(ent[x.car] || {}).B || 0}</span>${x.car === hon ? `<span class="jz" style="background:#dcefe3;color:#1d6b3d">主導権の本命${dom ? "（支配的）" : ""}</span>` : ""}${x.tac === "自在" ? '<span class="jz">自在の先頭</span>' : ""}</span>
     <span class="pbar"><i style="width:${Math.round(x.p * 100)}%"></i></span><span class="v">${Math.round(x.p * 100)}%</span>`).join("");
   const t = X.t, top = t.indexOf(Math.max(...t));
   const bar = `<div class="shb">${t.map((v, i) => `<i style="width:${Math.max(v * 100, 4)}%;background:${COL[i]}">${Math.round(v * 100)}%</i>`).join("")}</div>
@@ -1288,7 +1291,7 @@ function shudoHtml(r, ent) {
   const n = [0, 1, 2].reduce((a, i) => a + ((ST.by[String(i)] || [0])[0]), 0);
   return `<div class="sec2"><h3>主導権の見込み<span>誰が・どの位置から</span></h3><div class="shd">${rows}</div>${bar}${tab}
     <div class="s">誰が取るか＝2025年以降に最終バックを先頭で通過（B）した割合。位置＝映像のS級${n}レースで、ラインの本数と作戦が同じときに主導権を取りに行った位置の割合。選手ごとの過去の位置は当たらなかったので使っていない。
-    打鐘前から長く踏むと番手、ホーム以降なら先頭が勝ちやすいが、この差はオッズにほぼ織り込み済み。市場とずれるのは先頭の作戦で、先行・押え先の先頭は1着が市場の見込みの1.06倍、<b>自在の先頭は0.93倍</b>（S級 2024〜2026、前半・後半とも）。</div></div>`;
+    打鐘前から長く踏むと番手、ホーム以降なら先頭が勝ちやすい。ただし市場はそれ以上に番手を買っている：<b>主導権の本命の先頭は1着が市場の見込みの1.13倍（支配的）・1.09倍（五分）、その番手は0.96〜0.97倍、自在の先頭は0.93倍</b>（S級 2024〜2026、前半・後半とも同じ向き。確定オッズでの比較）。位置は展開の筋を作るのに使い、番手を市場より上げる根拠にはしない。</div></div>`;
 }
 function raceViewA(r, ent, lp, nar, sp, stop, tac) {
   const LD = (A && A.lead) || {};

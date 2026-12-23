@@ -50,6 +50,7 @@
 | `tools/data_branch.sh` | data ブランチの checkout / push |
 | `supabase/functions/odds/index.ts` | 予想アシストの「最新オッズで取り直す」ボタン用の窓口（Supabase Edge Function。Kドリームスから今の3連単オッズを取る） |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
+| `docs/tenkai_method.md` | 展開予想のやり方（S級）：初手→主導権の本命→位置→分かれ道→市場からずらしてよい量（2年分で確かめた数字だけ） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
 
 ### ワークフロー（`.github/workflows/`）
