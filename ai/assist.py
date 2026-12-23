@@ -13,7 +13,14 @@
       "chig": {車番: [{"date", "f"（千切れた／少し離れた）}]}   今日番手を走る選手が、直近7日以内に番手で千切れた・口が開いたレース（映像）
          検証（S級の映像4,913ライン）：直近に千切れ・口が開いた番手は、先頭が後ろから仕掛けたとき次も38%（付いて行けた番手は30%）千切れ・口が開いた。
          同じ先頭との連係で千切れたことがある組み合わせは30%（ほかは23〜25%）。2.5か月分の映像なので目安
-      "h2h": {車番: [{"vs", "n", "w", "l"}]}}},                                                  同じレースを走った相手との先着・後着
+      "h2h": {車番: [{"vs", "n", "w", "l"}]},                                                  同じレースを走った相手との先着・後着
+      "shudo": {"lines": [{"car"（2車以上のラインの先頭）, "p"（主導権を取る見込み）, "tac"（作戦）, "t"（その選手が取るなら位置の見込み [打鐘前, 打鐘, ホーム以降]）}],
+                "t"（レース全体の位置の見込み）}}},
+    "shudo_stats": {"by": {"0"/"1"/"2"（打鐘前/打鐘/ホーム以降）: [レース数, 先頭1着, 番手1着, 別ライン1着]}, "ctx": {"ラインの本数|作戦": [打鐘前, 打鐘, ホーム以降]}}
+       映像の S級で、主導権（最終バック先頭）を取った選手が仕掛けた位置と勝った人。打鐘前から長く踏むと先頭21%・番手34%、ホーム以降なら先頭47%・番手31%（2026年9〜12月）。
+       位置の見込みはラインの本数（2本58%→4本37%が打鐘前）と作戦（自在は23%）で変わる。選手自身の過去の位置は、全体の割合より当たらなかったので使わない。
+       ただし先頭・番手の勝ちやすさは市場がほぼ織り込み済み（ラインの本数で分けても市場の見込みとほぼ同じ）。市場とずれるのは先頭の作戦：
+       先行・押え先の先頭は1着が市場の見込みの1.06倍、自在の先頭は0.93倍（S級 2024〜2026、前半・後半とも同じ向き）                                                  同じレースを走った相手との先着・後着
     "meet": {選手名: [{"date", "day", "race_no", "race_type", "car", "rank", "kim", "sb", "lap", "lap_rk",
                        "role"（先頭/番手/3番手/単騎）, "line"（同じラインの車番、前から）, "tactic", "reason"（短評）, "rid"}]},
     "meet_summary": {race_id: レース全体の短評（最初の600文字）},
@@ -138,6 +145,67 @@ def build_meet(data, d, todays):
     return dict(out), summ, pv
 
 
+SH_BK = {"打鐘前": 0, "打鐘": 1, "最終ホーム": 2, "最終1〜2角": 2, "最終バック": 2}   # 主導権を取りに行った位置：早め・打鐘・遅め
+
+
+def _tac_g(t):
+    return "先行系" if t in ("先行", "押え先") else "自在" if t == "自在" else "他"
+
+
+def _shudo_new():
+    # by[位置] = [レース数, 先頭1着, 番手1着, 別ライン1着]、ctx[条件] = [早め, 打鐘, 遅め]
+    return {"by": collections.defaultdict(lambda: [0, 0, 0, 0]), "ctx": collections.defaultdict(lambda: [0, 0, 0])}
+
+
+def _shudo_add(S, r, B, where):
+    """映像のあるレース1つ分：主導権（最終バック先頭）を取った選手が仕掛けた位置と、その時に誰が勝ったか"""
+    b = SH_BK.get(where)
+    lines = (r.get("line") or {}).get("lines") or []
+    tac = (r.get("line") or {}).get("tactics") or {}
+    if b is None or "S級" not in r.get("race_type", ""):
+        return
+    fin = {y["car"]: _rank(y.get("rank")) for y in r["result"]}
+    l = next((x for x in lines if B in x), None)
+    if l and l[0] == B and len(l) >= 2 and fin:
+        w = min(fin, key=fin.get)
+        x = S["by"][b]
+        x[0] += 1; x[1] += w == B; x[2] += w == l[1]; x[3] += w not in l
+    nl = min(4, sum(len(x) >= 2 for x in lines))
+    S["ctx"][f"{nl}|{_tac_g(tac.get(str(B), ''))}"][b] += 1
+    S["ctx"][f"{nl}|"][b] += 1
+
+
+def _shudo_stats(S):
+    return {"by": {str(k): v for k, v in sorted(S["by"].items())}, "ctx": dict(S["ctx"])}
+
+
+def _shudo_race(r, ent, lead, S):
+    """今日のレース：2車以上のラインの先頭それぞれが主導権を取る見込み（2025年以降の公式記録でBを取った割合を、レース内で割り振る）と、
+    主導権を取りに行く位置の見込み（映像の S級：ラインの本数×先頭の作戦ごとの割合）"""
+    lines = (r.get("line") or {}).get("lines") or []
+    tac = (r.get("line") or {}).get("tactics") or {}
+    L2 = [l for l in lines if len(l) >= 2]
+    if not L2:
+        return None
+    nl = min(4, len(L2))
+    raw = []
+    for l in L2:
+        L = lead.get(ent.get(l[0]), {})
+        raw.append((L.get("mae_b", 0) + L.get("oth_b", 0) + 0.5) / (L.get("mae", 0) + L.get("oth", 0) + 2))
+    tot = sum(raw)
+    rows, t = [], [0.0, 0.0, 0.0]
+    for l, x in zip(L2, raw):
+        g = _tac_g(tac.get(str(l[0]), ""))
+        c = S["ctx"].get(f"{nl}|{g}") or [0, 0, 0]
+        if sum(c) < 30:   # 件数が少ない条件はラインの本数だけの割合
+            c = S["ctx"].get(f"{nl}|") or [1, 1, 1]
+        tt = [v / max(sum(c), 1) for v in c]
+        p = x / tot
+        rows.append({"car": l[0], "p": round(p, 3), "tac": tac.get(str(l[0]), ""), "t": [round(v, 2) for v in tt]})
+        t = [a + p * b for a, b in zip(t, tt)]
+    return {"lines": sorted(rows, key=lambda z: -z["p"]), "t": [round(v, 2) for v in t]}
+
+
 def build_pairs(data, d, todays):
     """当日の各レースについて、ライン内で前後に並ぶ2人の過去の連係と、同じレースの相手との対戦成績"""
     data = Path(data)
@@ -147,6 +215,16 @@ def build_pairs(data, d, todays):
     seen = collections.defaultdict(dict)    # 選手 -> {race_id: 着}
     recent = collections.defaultdict(list)  # 番手を走った選手 -> [(race_id, 車番, 日付)]（直近7日）
     since7 = (d - timedelta(days=7)).isoformat()
+    # 映像の記録（番手の千切れ・主導権を取った位置）。過去のレースを読む前に読んでおく
+    vid, vidB = {}, {}
+    for f in list((data / "video_karte").glob("*.jsonl.gz")) + list((data / "video_karte_compare").glob("*.jsonl.gz")):
+        for line in gzip.open(f, "rt", encoding="utf-8"):
+            x = json.loads(line)
+            if x.get("result"):
+                vid[x["race_id"]] = {v.get("car"): v for v in x["result"].get("riders", [])}
+                B = x["result"].get("B")
+                vidB[x["race_id"]] = (B, (vid[x["race_id"]].get(B) or {}).get("start_where"))
+    shudo = _shudo_new()
     lead = collections.defaultdict(lambda: {"mae": 0, "mae_b": 0, "oth": 0, "oth_b": 0, "nige": 0, "maku": 0,
                                             "b_n": 0, "b_t3": 0, "bn": 0, "bt3": 0, "bw": 0, "on": 0, "ot3": 0})
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
@@ -157,6 +235,8 @@ def build_pairs(data, d, todays):
             if not r.get("result"):
                 continue
             ent = {e["car"]: e["name"] for e in r.get("entries", [])}
+            if r["race_id"] in vidB:
+                _shudo_add(shudo, r, *vidB[r["race_id"]])
             if not names & set(ent.values()):
                 continue
             rk = {y["car"]: _rank(y.get("rank")) for y in r["result"]}
@@ -194,13 +274,6 @@ def build_pairs(data, d, todays):
                     na, nb = ent.get(a), ent.get(b)
                     if na in names and nb in names:
                         pair[(na, nb)].append((rk.get(a, 99), rk.get(b, 99), r["race_id"], b))
-    # 映像の記録で、後ろの選手が番手（2番目）として千切れたか
-    vid = {}
-    for f in list((data / "video_karte").glob("*.jsonl.gz")) + list((data / "video_karte_compare").glob("*.jsonl.gz")):
-        for line in gzip.open(f, "rt", encoding="utf-8"):
-            x = json.loads(line)
-            if x.get("result"):
-                vid[x["race_id"]] = {v.get("car"): v for v in x["result"].get("riders", [])}
     out = {}
     for r in todays:
         ent = {e["car"]: e["name"] for e in r.get("entries", [])}
@@ -237,7 +310,7 @@ def build_pairs(data, d, todays):
                       if rid in vid and (vid[rid].get(c) or {}).get("follow") in ("千切れた", "少し離れた")]
                 if hs:
                     chig[l[1]] = hs
-        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h, "chig": chig}
+        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h, "chig": chig, "shudo": _shudo_race(r, ent, lead, shudo)}
     p = data / "assist" / f"{d.isoformat()}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
@@ -254,7 +327,7 @@ def build_pairs(data, d, todays):
     # 作った時点で手元にあった一番新しい過去のレースの日付（オッズ監視が、前日分の到着後に作り直すかを決めるのに使う）
     upto = max((f.name[:10] for f in (data / "races").glob("*/*.jsonl.gz") if f.name[:10] < d.isoformat()), default="")
     p.write_text(json.dumps({"date": d.isoformat(), "races_upto": upto, "races": out, "meet": meet, "prev": prev, "meet_summary": summ, "lead": lead,
-                             "power": power, "tenkai": tenkai}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                             "power": power, "tenkai": tenkai, "shudo_stats": _shudo_stats(shudo)}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 
 

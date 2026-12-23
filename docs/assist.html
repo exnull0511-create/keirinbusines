@@ -57,6 +57,10 @@ details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-
 .mphp{font-size:10px;color:var(--sub);text-align:right;margin-top:1px}.mphp b{color:var(--ink);font-size:11px}
 .ld{border-top:1px dashed var(--line);padding:7px 0}.ld:first-of-type{border-top:0}.ldh{display:flex;align-items:center;gap:3px;flex-wrap:wrap;font-size:13px}.ldh b{margin:0 4px}
 .ldg{display:grid;grid-template-columns:auto 1fr auto;gap:3px 8px;align-items:center;font-size:12px;margin:5px 0 2px}.ldg .k{color:var(--sub)}.ldg .v{font-weight:700;text-align:right}
+.shd{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;font-size:12.5px}.shd .v{font-weight:700;text-align:right}
+.shb{display:flex;height:18px;border-radius:5px;overflow:hidden;font-size:11px;color:#fff;margin:8px 0 2px}.shb i{display:flex;align-items:center;justify-content:center;font-style:normal;white-space:nowrap;overflow:hidden}
+.sht{width:100%;border-collapse:collapse;font-size:12px;margin-top:6px}.sht th,.sht td{padding:3px 4px;text-align:right;border-bottom:1px solid var(--line)}.sht th:first-child,.sht td:first-child{text-align:left}.sht tr.on td{background:var(--soft);font-weight:700}
+.jz{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;background:#fde2d8;color:#b4441f;margin-left:4px}
 .pbar{display:block;height:7px;border-radius:4px;background:var(--soft);overflow:hidden}.pbar i{display:block;height:100%;background:var(--acc)}
 .sbx{display:flex;gap:4px;flex:0 0 auto}.sbx div{text-align:center;min-width:34px;border:1px solid var(--line);border-radius:6px;padding:1px 4px}.sbx b{display:block;font-size:15px;line-height:1.2}.sbx small{font-size:9px;color:var(--sub)}
 .lw{margin:4px 0 8px}.lwr{display:flex;align-items:center;gap:8px;margin:4px 0;font-size:13px}.lwl{flex:0 0 auto;min-width:76px}.lwb{flex:1;height:10px;border-radius:5px;background:var(--soft);overflow:hidden}.lwb i{display:block;height:100%;background:var(--acc)}.lwr b{flex:0 0 38px;text-align:right}
@@ -1211,7 +1215,7 @@ function raceView(r) {
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
-  return resultHtml(r, ent) + nar + riders +
+  return resultHtml(r, ent) + nar + shudoHtml(r, ent) + riders +
     `<details class="sec2 odd"><summary><h3>オッズ・市場の展開・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${marketTenkai(r, ent)}${betPanel(r)}</details>`;
 }
 // ひと目：主な作戦（映像の全期間）と、仕掛けるタイミング・位置
@@ -1267,6 +1271,25 @@ function meetVid(name, x, official) {
   }).join("") + `</div>`;
 }
 // ===== A級・ガールズの画面：映像分析が無いので、公式記録とオッズから逆算した展開を中心に =====
+// 主導権の見込み：誰が取るか（公式記録のBの割合）と、どの位置から取りに行くか（映像のS級：ラインの本数×作戦）、位置ごとに勝った人
+function shudoHtml(r, ent) {
+  const X = A && A.races && A.races[r.race_id] && A.races[r.race_id].shudo, ST = A && A.shudo_stats;
+  if (!X || !ST || !isS(r)) return "";   // 位置の割合は S級の映像から作った数字なので S級だけ
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
+  const LB = ["打鐘前（長い距離）", "打鐘", "ホーム以降（短い距離）"], COL = ["#d0573a", "#e0a03a", "#2f7fc1"];
+  const rows = X.lines.map(x => `<span><span class="no">${x.car}</span>${nm(x.car)}<span class="s"> ${esc(x.tac)}</span>${x.tac === "自在" ? '<span class="jz">自在の先頭</span>' : ""}</span>
+    <span class="pbar"><i style="width:${Math.round(x.p * 100)}%"></i></span><span class="v">${Math.round(x.p * 100)}%</span>`).join("");
+  const t = X.t, top = t.indexOf(Math.max(...t));
+  const bar = `<div class="shb">${t.map((v, i) => `<i style="width:${Math.max(v * 100, 4)}%;background:${COL[i]}">${Math.round(v * 100)}%</i>`).join("")}</div>
+    <div class="s">${LB.map((k, i) => `<span style="color:${COL[i]}">■</span>${k}`).join("　")}</div>`;
+  const pc = (a, n) => n ? Math.round(a / n * 100) + "%" : "－";
+  const tab = `<table class="sht"><tr><th>主導権を取りに行く位置</th><th>先頭の1着</th><th>番手の1着</th><th>別ライン</th></tr>` +
+    [0, 1, 2].map(i => { const b = ST.by[String(i)] || [0, 0, 0, 0]; return `<tr class="${i === top ? "on" : ""}"><td>${LB[i]}</td><td>${pc(b[1], b[0])}</td><td>${pc(b[2], b[0])}</td><td>${pc(b[3], b[0])}</td></tr>`; }).join("") + `</table>`;
+  const n = [0, 1, 2].reduce((a, i) => a + ((ST.by[String(i)] || [0])[0]), 0);
+  return `<div class="sec2"><h3>主導権の見込み<span>誰が・どの位置から</span></h3><div class="shd">${rows}</div>${bar}${tab}
+    <div class="s">誰が取るか＝2025年以降に最終バックを先頭で通過（B）した割合。位置＝映像のS級${n}レースで、ラインの本数と作戦が同じときに主導権を取りに行った位置の割合。選手ごとの過去の位置は当たらなかったので使っていない。
+    打鐘前から長く踏むと番手、ホーム以降なら先頭が勝ちやすいが、この差はオッズにほぼ織り込み済み。市場とずれるのは先頭の作戦で、先行・押え先の先頭は1着が市場の見込みの1.06倍、<b>自在の先頭は0.93倍</b>（S級 2024〜2026、前半・後半とも）。</div></div>`;
+}
 function raceViewA(r, ent, lp, nar, sp, stop, tac) {
   const LD = (A && A.lead) || {};
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
