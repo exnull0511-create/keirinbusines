@@ -71,11 +71,6 @@ details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-
 .tmap .tms{display:block;font-size:11px;color:var(--sub)}.tmap .ana{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;background:#fff1c9;color:#8a5a00;margin-left:4px}
 .tmap .cov{display:inline-block;font-size:10.5px;padding:0 5px;border-radius:8px;margin-left:4px}.tmap .cov.ok{background:#dcefe3;color:#1d6b3d}.tmap .cov.part{background:#e6eefb;color:#2b5aa0}.tmap .cov.miss{background:#fde2d8;color:#b4441f}
 .tmap .tmc{font-size:12px;padding:0 0 8px 6px}.tmap .tmc .fmh,.tmap .tmc .fmc{display:flex;margin:0}.tmap button{font:inherit;font-size:12px;padding:4px 10px;border-radius:8px;border:1px solid var(--acc);background:var(--card);color:var(--acc)}
-.bd{border:2px solid var(--acc);border-radius:12px;padding:8px 10px}.bd .bh{font-size:12.5px;padding:5px 0;border-bottom:1px dotted var(--line)}.bd .bh b{letter-spacing:1px}
-.bd .bq{margin:8px 0 4px;font-weight:700;font-size:13.5px}.bd .bo{display:flex;flex-wrap:wrap;gap:6px}.bd .bo button,.bd .bc button{font:inherit;font-size:13px;padding:7px 12px;border-radius:10px;border:1px solid var(--acc);background:var(--card);color:var(--acc)}
-.bd .bo button.rec{background:var(--acc);color:#fff}.bd .bc{display:flex;gap:6px;margin-top:8px}.bd .bc button{font-size:12px;padding:4px 10px;border-color:var(--line);color:var(--sub)}
-.bd .tai{display:inline-flex;gap:6px;margin-left:4px}.bd .tai span{padding:0 4px;border-radius:5px;background:var(--soft)}.bd .tai span.t{background:#fde2d8;color:#b4441f;font-weight:700}
-.bd textarea{width:100%;font:inherit;font-size:12px;margin-top:6px}
 .tmsum{font-size:12.5px;margin:4px 0 6px;padding:6px 8px;border-radius:8px;background:var(--soft)}
 .mk1{border:2px solid var(--acc);border-radius:12px;padding:8px 10px}.mk1 .mkt{border:0;padding:0}
 .fm{margin:4px 0 6px}.mkt .mtc .fmh,.mkt .mtc .fmc{display:flex;margin:0}.mkt .mtc .fc{display:inline-flex;margin:0}.mkt .mtc .fmh .no{display:inline-block;margin:0}.fmr{display:flex;align-items:flex-start;gap:6px;padding:4px 0;border-top:1px dotted var(--line)}.fmr:first-child{border-top:0}
@@ -1229,7 +1224,7 @@ function raceView(r) {
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
-  return resultHtml(r, ent) + nar + shudoHtml(r, ent) + buildBox(r, ent, lp) + tenkaiMap(r, ent, lp) + riders +
+  return resultHtml(r, ent) + nar + shudoHtml(r, ent) + tenkaiMap(r, ent, lp) + riders +
     `<details class="sec2 odd"><summary><h3>オッズ・市場の展開・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${marketTenkai(r, ent)}${betPanel(r)}</details>`;
 }
 // ひと目：主な作戦（映像の全期間）と、仕掛けるタイミング・位置
@@ -1371,121 +1366,6 @@ function mapCover(r, combos) {
   if (sum) sum.innerHTML = `買い目${combos.length}点。市場のままなら当たる見込み <b>${(mq * 100).toFixed(1)}%</b>。<br>形ごと：` +
     res.sort((a, b) => b[1] - a[1]).map(([l, h]) => `${l} <b>${(h * 100).toFixed(1)}%</b>`).join("、") +
     `<br><span class="s">当たる見込みが低い形が、この買い目の「抜け」。そこに読みの自信が無いなら、それでよい。</span>`;
-}
-// ===== 展開を組み立てる =====
-// 初手の並び → 誰が動くか → 前受けが引くか突っ張るか → … → 主導権 → 番手が付いたか千切れたか → 最後の仕掛け → 1着、と選んでいくと、
-// その形での3連単の確率（展開の地図と同じ倍率：主導権のライン×千切れ）と買い目の候補、noteに貼れる展開の文章を出す。選ぶのは利用者。
-const BDX = {}, BD = {};
-function buildBox(r, ent, lp) {
-  if (!isS(r) || !A || !A.tmap_w) return "";
-  BDX[r.race_id] = {r, ent, L: lp.map(([l]) => l)};
-  return `<div class="sec2"><h3>展開を組み立てる<span>場面ごとに選ぶと買い目になる</span></h3><div class="bd" id="bd-${r.race_id}">${bdRender(r.race_id)}</div></div>`;
-}
-function bdPick(rid, v) { (BD[rid] = BD[rid] || []).push(v); bdDraw(rid); }
-function bdBack(rid) { (BD[rid] = BD[rid] || []).pop(); bdDraw(rid); }
-function bdReset(rid) { BD[rid] = []; bdDraw(rid); }
-function bdDraw(rid) { const el = document.getElementById("bd-" + rid); if (el) el.innerHTML = bdRender(rid); }
-function bdRender(rid) {
-  const X = BDX[rid], ch = BD[rid] || [], L = X.L, ent = X.ent, r = X.r;
-  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), ln = i => L[i].join(""), lead = i => nm(L[i][0]);
-  const tai = (o, t) => `<span class="tai">${o.map(i => `<span class="${i === t ? "t" : ""}">${ln(i)}</span>`).join("")}</span>`;
-  const hist = [], txt = [];
-  let k = 0;
-  const ask = (t, opts) => `${hist.map(h => `<div class="bh">${h}</div>`).join("")}<div class="bq">${t}</div><div class="bo">${opts.map(o =>
-    `<button type="button"${o.rec ? ' class="rec"' : ""} onclick="bdPick('${rid}',${JSON.stringify(o.v).replace(/"/g, "&quot;")})">${o.l}</button>`).join("")}</div>` + ctl();
-  const ctl = () => `<div class="bc">${ch.length ? `<button type="button" onclick="bdBack('${rid}')">1つ戻る</button><button type="button" onclick="bdReset('${rid}')">最初から</button>` : ""}</div>`;
-  // ① 初手
-  if (ch.length <= k) return ask("初手：前受けするのは？", L.map((l, i) => ({l: `${ln(i)}（${lead(i)}）${i === 0 ? "・S力の予想" : ""}`, v: i, rec: i === 0})));
-  let order = [ch[k++]];
-  let rest = L.map((_, i) => i).filter(i => !order.includes(i));
-  if (rest.length >= 2) {
-    if (ch.length <= k) { hist.push(`前受け：${ln(order[0])}`); const sug = rest[0]; return ask("中団にいるのは？（残りは後方）", rest.map(i => ({l: `${ln(i)}（${lead(i)}）`, v: i, rec: i === sug}))); }
-    order.push(ch[k++]); rest = rest.filter(i => i !== order[1]);
-  }
-  order = order.concat(rest);
-  hist.push(`初手 ${tai(order)}`); txt.push(`初手は ${order.map(ln).join(" ")}。`);
-  // ② 動き（最大3回）
-  for (let m = 0; m < 3; m++) {
-    if (ch.length <= k) {
-      const opts = order.slice(1).map(i => ({l: `${lead(i)}が動く（${ln(i)}）`, v: i}));
-      opts.push({l: m ? "これで決まり" : "誰も動かない（このまま）", v: -1});
-      return ask(m ? "さらに誰か動く？" : "最初に動くのは？", opts);
-    }
-    const x = ch[k++];
-    if (x === -1) break;
-    const F = order[0];
-    if (ch.length <= k) { hist.push(`${lead(x)}が動く`); return ask(`前の${lead(F)}は？`, [{l: "引く", v: "引"}, {l: "突っ張る", v: "突"}]); }
-    const resp = ch[k++];
-    if (ch.length <= k) {
-      hist.push(`${lead(x)}が動く → ${lead(F)}は${resp === "引" ? "引く" : "突っ張る"}`);
-      return resp === "引" ? ask(`引いた${lead(F)}はどこへ？`, [{l: `${lead(x)}の後ろ（中団）`, v: "中"}, {l: "最後方", v: "後"}])
-                           : ask(`突っ張られた${lead(x)}は？`, [{l: `${lead(F)}の後ろ（中団）に入る`, v: "中"}, {l: "最後方まで下げる", v: "後"}]);
-    }
-    const wh = ch[k++], o2 = order.filter(i => i !== x && i !== F);
-    const mover = resp === "引" ? x : F, loser = resp === "引" ? F : x;
-    order = wh === "中" ? [mover, loser, ...o2] : [mover, ...o2, loser];
-    const s = resp === "引" ? `${lead(x)}が押さえて、${lead(F)}は引いて${wh === "中" ? "中団" : "最後方"}` : `${lead(x)}が行くが${lead(F)}が突っ張り、${lead(x)}は${wh === "中" ? "中団に入る" : "最後方まで下げる"}`;
-    hist.push(`${s} → ${tai(order, order[0])}`); txt.push(`${s}。隊列は ${order.map(ln).join(" ")}。`);
-  }
-  // ③ 主導権と番手
-  const T = order[0], TL = L[T];
-  let f = "付";
-  if (TL.length >= 2) {
-    if (ch.length <= k) { hist.push(`主導権は${lead(T)}（${ln(T)}）`); return ask(`番手の${nm(TL[1])}は？`, [{l: "付いて行けた", v: "付", rec: true}, {l: "千切れた・口が開いた", v: "千"}]); }
-    f = ch[k++];
-  }
-  hist.push(`主導権 ${lead(T)}・番手${TL.length >= 2 ? nm(TL[1]) + (f === "付" ? "は付いた" : "は千切れた") : "なし（単騎）"}`);
-  txt.push(`主導権は${lead(T)}。${TL.length >= 2 ? `番手の${nm(TL[1])}は${f === "付" ? "しっかり付いて行く" : "千切れる"}。` : ""}`);
-  // ④ 最後の仕掛け
-  if (ch.length <= k) {
-    const opts = order.slice(1).map((i, j) => ({l: `${lead(i)}（${j === order.length - 2 ? "後方" : "中団"}）`, v: i}));
-    opts.push({l: "誰も届かない", v: -1});
-    return ask("最後に仕掛けるのは？", opts);
-  }
-  const mk = ch[k++];
-  if (mk >= 0) { hist.push(`${lead(mk)}が${order.indexOf(mk) === order.length - 1 ? "後方" : "中団"}から仕掛ける`); txt.push(`${lead(mk)}が${order.indexOf(mk) === order.length - 1 ? "後方" : "中団"}から捲りに行く。`); }
-  // ⑤ 1着
-  if (ch.length <= k) {
-    const opts = [{l: `${lead(T)}が残る`, v: TL[0]}];
-    if (TL.length >= 2 && f === "付") opts.push({l: `番手${nm(TL[1])}が差す`, v: TL[1]});
-    if (TL.length >= 3) opts.push({l: `3番手${nm(TL[2])}が突っ込む`, v: TL[2]});
-    if (mk >= 0) { opts.push({l: `${lead(mk)}が捲り切る`, v: L[mk][0]}); if (L[mk].length >= 2) opts.push({l: `捲りに乗った${nm(L[mk][1])}が差す`, v: L[mk][1]}); }
-    L.forEach((l, i) => { if (l.length === 1 && i !== T && i !== mk) opts.push({l: `単騎${nm(l[0])}が突っ込む`, v: l[0]}); });
-    opts.push({l: "決めない（この形の全部）", v: 0});
-    return ask("1着は？", opts);
-  }
-  const win = ch[k++];
-  // ⑥ 結果：主導権のライン×千切れ の倍率で3連単の確率を変え、仕掛けたラインは2・3着を重め（目安）にする
-  const o = curOdds(r), n = r.n || r.entries.length, W = (A.tmap_w.w || {})[f] || {};
-  const ro = {}; L.forEach((l, i) => l.forEach((c, j) => { ro[c] = i === T ? ["H", "B1", "B2"][Math.min(j, 2)] : l.length === 1 ? "TK" : ["O", "OB", "OB2"][Math.min(j, 2)]; }));
-  const inv = o.v.map(x => x > 0 ? 1 / x : 0), S0 = inv.reduce((a, b) => a + b, 0);
-  const mset = new Set(mk >= 0 ? L[mk] : []), wv = (pl, c) => ((W[String(pl)] || {})[ro[c]] || 1) * (pl > 0 && mset.has(c) ? 1.5 : 1);
-  const P = []; let i = 0;
-  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) {
-    if (a === b || b === c || a === c) continue;
-    P.push({k: `${a}-${b}-${c}`, a, o: o.v[i], p: inv[i] / S0 * wv(0, a) * wv(1, b) * wv(2, c)}); i++;
-  }
-  const tot = P.reduce((s, x) => s + x.p, 0); P.forEach(x => { x.p /= tot; });
-  const sel = P.filter(x => !win || x.a === win).sort((a, b) => b.p - a.p), sp = sel.reduce((s, x) => s + x.p, 0);
-  const best = sel.slice(0, 8), ana = sel.filter(x => x.o >= 30 && x.o < 300).slice(0, 10);
-  if (win) txt.push(`${nm(win)}の1着を本線に。`);
-  hist.push(win ? `1着 ${nm(win)}（この形の中で${(sp * 100).toFixed(0)}%）` : "1着は決めない");
-  const cell = x => `<span class="fc"><b>${x.k}</b><small>${x.o >= 100 ? Math.round(x.o) : x.o}倍・${(x.p * 100).toFixed(1)}%</small></span>`;
-  BDX[rid].ana = ana.map(x => x.k); BDX[rid].best = best.map(x => x.k);
-  const note = txt.join("") + `\n買い目：${ana.map(x => x.k).join(" ")}`;
-  return `${hist.map(h => `<div class="bh">${h}</div>`).join("")}
-    <div class="bq">この形で来やすい目</div><div class="fmc">${best.map(cell).join("")}</div>
-    <div class="bq">30〜300倍の中で来やすい目</div><div class="fmc">${ana.map(cell).join("") || "なし"}</div>
-    <div class="bo" style="margin-top:6px">${ana.length ? `<button type="button" onclick="bdFill('${rid}','ana')">30〜300倍の${ana.length}点を採点欄に</button>` : ""}<button type="button" onclick="bdFill('${rid}','best')">来やすい${best.length}点を採点欄に</button></div>
-    <div class="bq">展開の文章（noteの下書き）</div><textarea rows="4">${esc(note.replace(/\\n/g, "\n"))}</textarea>
-    <div class="s">％＝この形になったときの確率（${esc(o.src)}の3連単オッズ×主導権のラインと番手${f === "付" ? "が付いた" : "が千切れた"}ときの位置ごとの倍率。映像のS級から）。最後に仕掛けたラインの選手は2・3着を1.5倍に重くしている（目安・未検証）。形を読むのは自分。</div>${ctl()}`;
-}
-function bdFill(rid, w) {
-  const x = BDX[rid], el = document.getElementById("bt");
-  if (!x || !el) return;
-  el.value = (x[w] || []).join(" ");
-  for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
-  el.scrollIntoView({behavior: "smooth", block: "center"});
 }
 // 主導権の見込み：誰が取るか（公式記録のBの割合）と、どの位置から取りに行くか（映像のS級：ラインの本数×作戦）、位置ごとに勝った人
 function shudoHtml(r, ent) {
