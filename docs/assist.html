@@ -1293,8 +1293,8 @@ function curOdds(r) {
   return r.odds && r.odds.length ? {v: r.odds, src: "朝のオッズ"} : null;
 }
 function tenkaiMap(r, ent, lp) {
-  const o = curOdds(r), n = r.n || r.entries.length, lines = lp.map(([l]) => l);
-  if (!o || lines.flat().length !== n) return "";
+  const o = curOdds(r), n = r.n || r.entries.length, lines = lp.map(([l]) => l), TW = A && A.tmap_w;
+  if (!o || !TW || !TW.w || lines.flat().length !== n || !isS(r)) return "";
   const inv = o.v.map(x => x > 0 ? 1 / x : 0), S = inv.reduce((a, b) => a + b, 0);
   if (!S) return "";
   const C = []; let i = 0;
@@ -1305,75 +1305,67 @@ function tenkaiMap(r, ent, lp) {
   const L2 = lines.filter(l => l.length >= 2);
   if (!L2.length) return "";
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = c => `<span class="no">${c}</span>`;
-  // 主導権を取る見込み：予想アシストの「主導権の見込み」（S級）、無ければ出走表のB（直近の主導権）の割合
-  const SH = A && A.races && A.races[r.race_id] && A.races[r.race_id].shudo, pT = {};
+  const SH = A.races && A.races[r.race_id] && A.races[r.race_id].shudo, pT = {};
   if (SH) SH.lines.forEach(x => { pT[x.car] = x.p; });
-  else { const bs = L2.map(l => ((ent[l[0]] || {}).B || 0) + 0.5), t = bs.reduce((a, b) => a + b, 0); L2.forEach((l, j) => { pT[l[0]] = bs[j] / t; }); }
-  const tm = SH ? Object.fromEntries(SH.lines.map(x => [x.car, x.t])) : {};
+  const chig = (A.races && A.races[r.race_id] && A.races[r.race_id].chig) || {};
   const RX = RES[r.race_id], wo = RX && RX.order && RX.order.length >= 3 ? RX.order.slice(0, 3).map(y => y.car).join("-") : null;
-  const rows = [], blocks = [];
+  const nT = TW.n || {}, pCh = (nT["千"] || 0) / Math.max((nT["付"] || 0) + (nT["千"] || 0), 1);
+  const leaves = [], blocks = [];
   for (const T of [...L2].sort((x, y) => (pT[y[0]] || 0) - (pT[x[0]] || 0))) {
-    const rest = lines.filter(l => l !== T), h = T[0], b = T[1], oth = rest.map(l => l[0]);
-    const tai = [T, ...rest].map(l => l.join("")).join("　");
-    // 形は「誰が1着か」で決める。2着・3着は誰でも入れる（2着を絞ると、捲りの番手の2着などの筋の通る目が抜けるため。岸和田12Rの5-7）
-    const outs = [[`${nm(h)}が逃げ切り`, x => x.a === h], [`番手${nm(b)}が差す`, x => x.a === b]];
-    if (T.length >= 3) outs.push([`3番手${nm(T[2])}が突っ込む`, x => x.a === T[2]]);
-    rest.forEach((l, j) => {
-      const k = l[0], w = rest.length === 1 ? "後ろから" : j === 0 ? "中団から" : j === rest.length - 1 ? "後方から" : "中団の後ろから";
-      if (l.length === 1) { outs.push([`単騎${nm(k)}が${w}突っ込む`, x => x.a === k]); return; }
-      outs.push([`${nm(k)}が${w}捲る`, x => x.a === k]);
-      outs.push([`${nm(k)}の捲りに乗った${nm(l[1])}が差す`, x => x.a === l[1]]);
+    const ro = {};
+    lines.forEach(l => l.forEach((c, j) => { ro[c] = l === T ? ["H", "B1", "B2"][Math.min(j, 2)] : l.length === 1 ? "TK" : ["O", "OB", "OB2"][Math.min(j, 2)]; }));
+    const tai = [T, ...lines.filter(l => l !== T)].map(l => l.join("")).join("　");
+    const lv = ["付", "千"].map(f => {
+      const W = TW.w[f] || {}, w = (pl, c) => ((W[String(pl)] || {})[ro[c]] || 1);
+      let ps = C.map(x => x.q * w(0, x.a) * w(1, x.b) * w(2, x.c)); const t = ps.reduce((a, b) => a + b, 0); ps = ps.map(x => x / t);
+      const P = C.map((x, k) => ({...x, p: ps[k]}));
+      const p1 = {}, q1 = {}; P.forEach(x => { p1[x.a] = (p1[x.a] || 0) + x.p; q1[x.a] = (q1[x.a] || 0) + x.q; });
+      const top1 = Object.keys(p1).sort((a, b) => p1[b] - p1[a]).slice(0, 3);
+      const best = [...P].sort((a, b) => b.p - a.p).slice(0, 6), ana = P.filter(x => x.o >= 30 && x.o < 300).sort((a, b) => b.p - a.p).slice(0, 8);
+      const id = leaves.length; leaves.push({P: Object.fromEntries(P.map(x => [x.k, x.p])), ana: ana.map(x => x.k), lab: `${nm(T[0])}が主導権・番手${nm(T[1])}が${f === "付" ? "付いた" : "千切れた"}`});
+      return {f, id, top1, p1, q1, best, ana, hit: wo && best.concat(ana).some(x => x.k === wo)};
     });
-    const t = tm[h], tt = t ? `　主導権を取りに行く位置：打鐘前${Math.round(t[0] * 100)}%・打鐘${Math.round(t[1] * 100)}%・ホーム以降${Math.round(t[2] * 100)}%` : "";
-    const items = outs.map(([lab, f]) => {
-      const cs = C.filter(f), q = cs.reduce((a, x) => a + x.q, 0), an = cs.filter(x => x.o >= 30 && x.o < 300).sort((x, y) => x.k.localeCompare(y.k, "ja", {numeric: true}));
-      const id = rows.length; rows.push({keys: cs.map(x => x.k), an: an.map(x => x.k), q, lab});
-      return {id, lab, q, cs, an, hit: wo && cs.some(x => x.k === wo)};
-    });
-    blocks.push({T, h, tai, tt, items});
+    blocks.push({T, tai, lv});
   }
-  const mx = Math.max(...rows.map(x => x.q));
-  TMAP[r.race_id] = rows;
-  const html = blocks.map(B => `<div class="tmh">${B.T.map(no).join("")}<b>${nm(B.h)}が主導権</b><span class="tmq">見込み ${Math.round((pT[B.h] || 0) * 100)}%</span></div>
-    <div class="tmt">隊列 <b>${B.tai}</b>${B.tt}</div>` + B.items.map(x => {
-    const ana = x.q >= 0.02 && x.q < 0.12 && x.an.length >= 3 ? '<span class="ana">配当がつく展開</span>' : "";
-    const lo = x.an.length ? Math.min(...x.an.map(y => y.o)) : 0, hi = x.an.length ? Math.max(...x.an.map(y => y.o)) : 0;
-    return `<details${x.hit ? ' class="hitg"' : ""}><summary><span class="tml">${x.hit ? '<span class="hitb">的中</span>' : ""}${x.lab}${ana}<span class="cov" id="cv-${r.race_id}-${x.id}"></span>
-      <span class="tms">${x.an.length ? `30〜300倍 ${x.an.length}点（${Math.round(lo)}〜${Math.round(hi)}倍）` : "30〜300倍の目なし"}</span></span><span class="tmb"><i style="width:${Math.round(x.q / mx * 100)}%"></i></span><span class="tmp">${(x.q * 100).toFixed(1)}%</span></summary>
-      <div class="tmc">${x.an.length ? fmRows(x.an.map(y => [y.k, y.o]), wo) + `<button type="button" onclick="tmFill('${r.race_id}',${x.id})">この${x.an.length}点を採点欄に入れる</button>` : '<span class="s">この形には30〜300倍の目がありません</span>'}</div></details>`;
+  TMAP[r.race_id] = leaves;
+  const cell = x => `<span class="fc${x.k === wo ? " win" : ""}"><b>${x.k}</b><small>${x.o >= 100 ? Math.round(x.o) : x.o}倍・${(x.p * 100).toFixed(1)}%</small></span>`;
+  const html = blocks.map(B => `<div class="tmh">${B.T.map(no).join("")}<b>${nm(B.T[0])}が主導権</b><span class="tmq">見込み ${Math.round((pT[B.T[0]] || 0) * 100)}%</span></div>
+    <div class="tmt">隊列（例）<b>${B.tai}</b></div>` + B.lv.map(L => {
+    const ch = L.f === "千" && chig[B.T[1]] ? '<span class="ana">直近に千切れ・口が開いた</span>' : "";
+    return `<details${L.hit ? ' class="hitg"' : ""}><summary><span class="tml">${L.hit ? '<span class="hitb">的中</span>' : ""}番手${nm(B.T[1])}が${L.f === "付" ? "付いて行けた" : "千切れた・口が開いた"}${ch}<span class="cov" id="cv-${r.race_id}-${L.id}"></span>
+      <span class="tms">1着 ${L.top1.map(c => `${nm(c)} ${Math.round(L.p1[c] * 100)}%<small>（市場${Math.round(L.q1[c] * 100)}%）</small>`).join("・")}</span></span><span class="tmp">${L.f === "付" ? "" : `目安${Math.round(pCh * 100)}%`}</span></summary>
+      <div class="tmc"><div class="s">この形で来やすい目（倍率・この形での確率）</div><div class="fmc">${L.best.map(cell).join("")}</div>
+      <div class="s" style="margin-top:6px">この形で30〜300倍の中から来やすい目</div><div class="fmc">${L.ana.map(cell).join("") || "なし"}</div>
+      ${L.ana.length ? `<button type="button" onclick="tmFill('${r.race_id}',${L.id})">この${L.ana.length}点を採点欄に入れる</button>` : ""}</div></details>`;
   }).join("")).join("");
-  return `<div class="sec2"><h3>展開の地図<span>主導権ごとに、起こり得る形を全部</span></h3><div class="tmap"><div class="tmsum" id="tmsum-${r.race_id}">買い目を採点すると、どの形をカバーしていて、どこが抜けているかをここに表示します。</div>${html}
-    <div class="s">％＝その形で1着になる選手の1着を、市場が見ている割合（${esc(o.src)}の3連単オッズから）。オッズからは隊列までは分からないので、同じ選手の1着は、どの主導権の形でも同じ％になる（合計は100%を超える）。
-    主導権の見込みは目安（${SH ? "公式記録のBの割合" : "出走表のBの割合"}）。どの形が起きるかを読むのは自分。地図は、1つの展開に気を取られて他の形を見落とさないためのもの。
-    「配当がつく展開」＝市場の見込みが2〜12%で、30〜300倍の目が3点以上ある形。</div></div></div>`;
+  return `<div class="sec2"><h3>展開の地図<span>誰が主導権 × 番手が付いたか千切れたか</span></h3><div class="tmap"><div class="tmsum" id="tmsum-${r.race_id}">買い目を採点すると、それぞれの形になったときに当たる見込みをここに出します。</div>${html}
+    <div class="s">確率＝市場の3連単オッズ（${esc(o.src)}）に、その形のときに各位置（主導権のラインの先頭・番手・3番手、ほかのラインの先頭・番手、単騎）が何着に来たかの倍率を掛けたもの。
+    倍率は映像のS級${(nT["付"] || 0) + (nT["千"] || 0)}レース（番手が千切れた・口が開いたのは${nT["千"] || 0}レース）から。
+    <b>形が正しく読めたときだけ市場より当たる</b>（9〜10月で数えて11〜12月で確かめた：当たり具合 市場4.19→4.04）。平均的な見込みで混ぜるだけでは市場より少し悪いので、どの形になるかは自分で読む。
+    主導権の見込みは目安（公式記録のBの割合）。千切れの目安は全体の平均。</div></div></div>`;
 }
 function tmFill(rid, id) {
   const x = (TMAP[rid] || [])[id], el = document.getElementById("bt");
   if (!x || !el) return;
-  el.value = x.an.join(" ");
+  el.value = x.ana.join(" ");
   for (let d = el.closest("details"); d; d = d.parentElement && d.parentElement.closest("details")) d.open = true;
   el.scrollIntoView({behavior: "smooth", block: "center"});
 }
-// 採点した買い目が、地図のどの形をカバーしているか
+// 採点した買い目が、それぞれの形になったときに当たる見込み
 function mapCover(r, combos) {
-  const rows = TMAP[r.race_id];
-  if (!rows) return;
-  const o = curOdds(r), n = r.n || r.entries.length, ix = permIndex(n);
-  const inv = o.v.map(x => x > 0 ? 1 / x : 0), S = inv.reduce((a, b) => a + b, 0), q = k => (k in ix ? inv[ix[k]] / S : 0);
-  const B = new Set(combos), miss = [];
-  rows.forEach((x, id) => {
-    const el = document.getElementById(`cv-${r.race_id}-${id}`);
-    const got = x.keys.filter(k => B.has(k)), gq = got.reduce((a, k) => a + q(k), 0), share = x.q ? gq / x.q : 0;
-    if (el) {
-      el.className = "cov " + (!got.length ? (x.q >= 0.03 ? "miss" : "") : share >= 0.5 ? "ok" : "part");
-      el.textContent = got.length ? `カバー${got.length}点・この形の${Math.round(share * 100)}%` : x.q >= 0.03 ? "抜けている" : "";
-    }
-    if (!got.length && x.q >= 0.03) miss.push(x);
+  const L = TMAP[r.race_id];
+  if (!L) return;
+  const o = curOdds(r), ix = permIndex(r.n || r.entries.length), inv = o.v.map(x => x > 0 ? 1 / x : 0), S = inv.reduce((a, b) => a + b, 0);
+  const mq = combos.reduce((a, k) => a + (k in ix ? inv[ix[k]] / S : 0), 0), res = [];
+  L.forEach((x, id) => {
+    const h = combos.reduce((a, k) => a + (x.P[k] || 0), 0), el = document.getElementById(`cv-${r.race_id}-${id}`);
+    if (el) { el.className = "cov " + (h >= 0.25 ? "ok" : h >= 0.1 ? "part" : "miss"); el.textContent = `当たる見込み${(h * 100).toFixed(1)}%`; }
+    res.push([x.lab, h]);
   });
-  const tot = combos.reduce((a, k) => a + q(k), 0), sum = document.getElementById(`tmsum-${r.race_id}`);
-  const seen = new Set(), mo = miss.sort((a, b) => b.q - a.q).filter(x => !seen.has(x.keys[0]) && seen.add(x.keys[0])).slice(0, 5).map(x => `${x.lab}（${(x.q * 100).toFixed(1)}%${x.an.length ? `・30〜300倍${x.an.length}点` : ""}）`).join("、");
-  if (sum) sum.innerHTML = `買い目${combos.length}点で、市場の見込みの合計 <b>${(tot * 100).toFixed(1)}%</b> をカバー。` +
-    (mo ? `<br>市場が3%以上見ているのに<b>1点も買っていない形</b>：${mo}` : "<br>市場が3%以上見ている形は、どれも少なくとも1点は買っています。");
+  const sum = document.getElementById(`tmsum-${r.race_id}`);
+  if (sum) sum.innerHTML = `買い目${combos.length}点。市場のままなら当たる見込み <b>${(mq * 100).toFixed(1)}%</b>。<br>形ごと：` +
+    res.sort((a, b) => b[1] - a[1]).map(([l, h]) => `${l} <b>${(h * 100).toFixed(1)}%</b>`).join("、") +
+    `<br><span class="s">当たる見込みが低い形が、この買い目の「抜け」。そこに読みの自信が無いなら、それでよい。</span>`;
 }
 // 主導権の見込み：誰が取るか（公式記録のBの割合）と、どの位置から取りに行くか（映像のS級：ラインの本数×作戦）、位置ごとに勝った人
 function shudoHtml(r, ent) {
@@ -1429,7 +1421,7 @@ function raceViewA(r, ent, lp, nar, sp, stop, tac) {
   }).join("") + "</div>").join("") + `</div>`;
   return resultHtml(r, ent) + nar +
     `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +
-    tenkaiMap(r, ent, lp) + leadSec + riders +
+    leadSec + riders +
     `<details class="sec2 odd"><summary><h3>オッズの動き・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${betPanel(r)}</details>`;
 }
 // ラインごとの「1着が出る」見込み（3連単オッズから）
