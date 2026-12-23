@@ -30,7 +30,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      - run: pip install -r collector/requirements.txt
+      - run: pip install -r collector/requirements.txt -r ai/requirements.txt
       - run: bash tools/data_branch.sh checkout
       - run: python -m collector.run collect --data data ${{ inputs.date && format('--date {0}', inputs.date) || '' }}
       - name: ペーパートレードの集計（推奨買い目と確定結果の照合）
