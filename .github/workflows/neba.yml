@@ -1,0 +1,28 @@
+# インネバ・飛びつきの記録（手動）。ai/neba.py が短評を Gemini に読ませて「誰が・誰に・本当に起きたか」を data ブランチの neba/ に保存し、選手ごとに数える。
+# 文章だけなので安い（1レース1円未満）。済んだレースは飛ばす。
+name: neba
+on:
+  workflow_dispatch:
+    inputs:
+      limit: { default: "2000", description: "1回の上限レース数" }
+permissions:
+  contents: write
+concurrency:
+  group: neba
+  cancel-in-progress: false
+jobs:
+  neba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - run: bash tools/data_branch.sh checkout
+      - run: python -m ai.neba run --data data --limit "${{ github.event.inputs.limit }}" --interval 1 --workers 4
+      - if: always()
+        run: bash tools/data_branch.sh push "インネバ・飛びつきの記録"

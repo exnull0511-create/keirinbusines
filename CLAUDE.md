@@ -45,6 +45,7 @@
 | `ai/power.py` | 今日の戦力（土台×調子）、展開別の成績、勝ち切り力（1着がオッズの見込みより多いか）と節目の印（落車明け・昇級初戦・久しぶり・降級初戦・地元初日）→ `assist/` の `power` |
 | `ai/tenkai_stats.py` | 売れ方のパターン（独占・一強・二強・混戦 × 1番人気のオッズ）ごとの「市場が見ている展開」の実績 → `assist/tenkai_stats.json`（毎朝の収集のあと） |
 | `ai/stack.py` | 重ねた条件のペーパートレード（記録だけ・推奨ではない）：市場の展開1位が「先頭押し切り・番手2着」×333バンク×映像の自力×締切前の動き、と単騎×勝ち切り力の上位2割 → `paper_stack/`（毎朝の収集のあと。2026-12-22 から） |
+| `ai/neba.py` | インネバ（内で粘る）・飛びつきを短評から Gemini に読ませて、誰が・誰に・本当に起きたかを記録し、選手ごとに数える → `neba/`（手動の neba ワークフロー） |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
 | `tools/health.py` | 見張り係。異常の Issue 化、監視の自動再起動、`health/dashboard.json` |
 | `tools/data_branch.sh` | data ブランチの checkout / push |
@@ -63,6 +64,8 @@
 | weather | 3時間ごと | 天気 |
 | video | 手動 | 映像分析（3系統で一気に。支払い設定後用） |
 | video-slow | collect-daily の最後に起動（予備 10:23 JST） | 前日分の映像分析（カルテ用）→ 選手カルテの集計 → レースの流れ（`ai/flow.py`）の作り直し |
+| neba | 手動 | インネバ・飛びつきの記録（`ai/neba.py`） |
+| probe | 手動 | サイト調査（`tools/probe_web.py`）。Winticket は GitHub から「アクセス制限」なので対象外 |
 | live-score, backfill | 手動のみ（定期は停止） | 旧方式の採点、過去分の取得（2024-01以降は取得済み） |
 
 ### data ブランチ
