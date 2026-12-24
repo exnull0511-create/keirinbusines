@@ -1,0 +1,66 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://keirin.netkeiba.com/robots.txt",
+  "status": 200,
+  "file": "000_url0.html",
+  "bytes": 24,
+  "words": {}
+ },
+ {
+  "tag": "url1",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612236106",
+  "status": 200,
+  "file": "001_url1.html",
+  "bytes": 126266,
+  "words": {
+   "並び予想": 2,
+   "並び": 2,
+   "コメント": 13,
+   "ライン": 2,
+   "comment": 28
+  }
+ },
+ {
+  "tag": "url2",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612236111",
+  "status": 200,
+  "file": "002_url2.html",
+  "bytes": 126112,
+  "words": {
+   "並び予想": 2,
+   "並び": 2,
+   "コメント": 13,
+   "ライン": 2,
+   "comment": 28
+  }
+ },
+ {
+  "tag": "url3",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612235612",
+  "status": 200,
+  "file": "003_url3.html",
+  "bytes": 125801,
+  "words": {
+   "並び予想": 2,
+   "並び": 2,
+   "コメント": 13,
+   "ライン": 2,
+   "comment": 28
+  }
+ },
+ {
+  "tag": "url4",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202611205105",
+  "status": 200,
+  "file": "004_url4.html",
+  "bytes": 117419,
+  "words": {
+   "並び予想": 2,
+   "並び": 2,
+   "コメント": 13,
+   "ライン": 2,
+   "comment": 23
+  }
+ }
+]
