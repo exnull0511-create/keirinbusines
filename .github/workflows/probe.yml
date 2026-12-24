@@ -1,0 +1,19 @@
+# サイト調査（手動）。tools/probe_web.py で Winticket・netkeirin・keirin.jp のページを取って、data ブランチの probe/<日付>/ に保存する。
+name: probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install requests
+      - run: bash tools/data_branch.sh checkout
+      - run: python tools/probe_web.py "data/probe/$(TZ=Asia/Tokyo date +%F_%H%M)"
+      - if: always()
+        run: bash tools/data_branch.sh push "サイト調査"
