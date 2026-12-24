@@ -1,7 +1,7 @@
 """
 前検コメントが取れるかの調査（netkeiba・チャリロト・Kドリームスのニュース）。Winticket は GitHub のサーバーからはアクセス制限なので対象外。GitHub Actions 上で動かす（手動の probe ワークフロー）。
 
-使い方: python tools/probe_web.py <保存先フォルダ>
+使い方: python tools/probe_web.py <保存先フォルダ> [URL ...]（URL を渡したときは、そのページだけ取る）
 保存先: <保存先>/index.json（取得したURL・状態・大きさ・見つかった言葉）と、取得したページそのもの（NNN_<名前>.html）
 各サイト 1.5秒おきに、トップ → 開催・レースのページの順にたどる。1サイト最大12ページ。
 """
@@ -48,6 +48,12 @@ def links(html, base, pat, k):
             out.append(u)
     return out[:k]
 
+
+if len(sys.argv) > 2:
+    for k, u in enumerate(sys.argv[2:]):
+        get(u, f"url{k}")
+    (OUT / "index.json").write_text(json.dumps(index, ensure_ascii=False, indent=1), encoding="utf-8")
+    sys.exit(0)
 
 # Winticket は GitHub のサーバーからは「アクセス制限」のページになる（2026-12-24 確認）。相手が制限しているので取りに行かない。
 

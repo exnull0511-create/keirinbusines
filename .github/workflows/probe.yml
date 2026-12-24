@@ -2,6 +2,8 @@
 name: probe
 on:
   workflow_dispatch:
+    inputs:
+      urls: { default: "", description: "取るURL（空白区切り。空ならいつもの調査）" }
 permissions:
   contents: write
 jobs:
@@ -16,6 +18,6 @@ jobs:
         with: { python-version: "3.11" }
       - run: pip install requests
       - run: bash tools/data_branch.sh checkout
-      - run: python tools/probe_web.py "data/probe/$(TZ=Asia/Tokyo date +%F_%H%M)"
+      - run: python tools/probe_web.py "data/probe/$(TZ=Asia/Tokyo date +%F_%H%M)" ${{ github.event.inputs.urls }}
       - if: always()
         run: bash tools/data_branch.sh push "サイト調査"
