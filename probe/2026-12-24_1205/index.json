@@ -1,0 +1,184 @@
+[
+ {
+  "tag": "nk_top",
+  "url": "https://keirin.netkeiba.com/",
+  "status": 200,
+  "file": "000_nk_top.html",
+  "bytes": 100134,
+  "words": {
+   "ライン": 1,
+   "comment": 2
+  }
+ },
+ {
+  "tag": "nk_race",
+  "url": "https://cdnv2.netkeiba.com/keirin/common/css/race/race_nk01.css?20261005",
+  "status": 200,
+  "file": "001_nk_race.html",
+  "bytes": 368040,
+  "words": {
+   "コメント": 4,
+   "comment": 3
+  }
+ },
+ {
+  "tag": "nk_race",
+  "url": "https://keirin.netkeiba.com/race/?rf=navi",
+  "status": 200,
+  "file": "002_nk_race.html",
+  "bytes": 70288,
+  "words": {
+   "ライン": 1,
+   "comment": 3
+  }
+ },
+ {
+  "tag": "nk_race",
+  "url": "https://keirin.netkeiba.com/race/special/grade_race/?grade_cd=1&rf=navi",
+  "status": 200,
+  "file": "003_nk_race.html",
+  "bytes": 180913,
+  "words": {
+   "インタビュー": 7,
+   "並び": 6,
+   "コメント": 8,
+   "ライン": 4,
+   "comment": 54
+  }
+ },
+ {
+  "tag": "nk_sub",
+  "url": "https://keirin.netkeiba.com/common/img/news/icon/icon_news_sprite01.svg#icon_comment",
+  "status": 200,
+  "file": "004_nk_sub.html",
+  "bytes": 25243,
+  "words": {
+   "comment": 2
+  }
+ },
+ {
+  "tag": "nk_sub",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612281311",
+  "status": 200,
+  "file": "005_nk_sub.html",
+  "bytes": 94113,
+  "words": {
+   "並び予想": 1,
+   "並び": 1,
+   "コメント": 12,
+   "ライン": 2,
+   "comment": 17
+  }
+ },
+ {
+  "tag": "nk_race",
+  "url": "https://keirin.netkeiba.com/race/race_list/?rf=racetoplive",
+  "status": 200,
+  "file": "006_nk_race.html",
+  "bytes": 49603,
+  "words": {
+   "ライン": 1,
+   "comment": 1
+  }
+ },
+ {
+  "tag": "nk_race",
+  "url": "https://keirin.netkeiba.com/race/pointbackrace/",
+  "status": 200,
+  "file": "007_nk_race.html",
+  "bytes": 86691,
+  "words": {
+   "コメント": 12,
+   "ライン": 1,
+   "comment": 8
+  }
+ },
+ {
+  "tag": "nk_sub",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612242409",
+  "status": 200,
+  "file": "008_nk_sub.html",
+  "bytes": 112735,
+  "words": {
+   "並び予想": 1,
+   "並び": 1,
+   "コメント": 11,
+   "ライン": 2,
+   "comment": 27
+  }
+ },
+ {
+  "tag": "nk_sub",
+  "url": "https://keirin.netkeiba.com/race/player_comment/?race_id=202612242410",
+  "status": 200,
+  "file": "009_nk_sub.html",
+  "bytes": 113533,
+  "words": {
+   "並び予想": 1,
+   "並び": 1,
+   "コメント": 11,
+   "ライン": 2,
+   "comment": 27
+  }
+ },
+ {
+  "tag": "cl_top",
+  "url": "https://www.chariloto.com/",
+  "status": 200,
+  "file": "010_cl_top.html",
+  "bytes": 53048,
+  "words": {
+   "prediction": 3
+  }
+ },
+ {
+  "tag": "cl_sub",
+  "url": "https://www.chariloto.com/keirin/calendars/2026/12/grade",
+  "status": 200,
+  "file": "011_cl_sub.html",
+  "bytes": 235917,
+  "words": {
+   "prediction": 3
+  }
+ },
+ {
+  "tag": "cl_sub",
+  "url": "https://www.chariloto.com/keirin/predictions/list",
+  "status": 200,
+  "file": "012_cl_sub.html",
+  "bytes": 74095,
+  "words": {
+   "prediction": 278
+  }
+ },
+ {
+  "tag": "cl_sub",
+  "url": "https://www.chariloto.com/keirin/results",
+  "status": 200,
+  "file": "013_cl_sub.html",
+  "bytes": 32892,
+  "words": {
+   "prediction": 3
+  }
+ },
+ {
+  "tag": "cl_sub",
+  "url": "https://www.chariloto.com/keirin/calendars/2026/12/grade#calendar-keirin",
+  "status": 200,
+  "file": "014_cl_sub.html",
+  "bytes": 235917,
+  "words": {
+   "prediction": 3
+  }
+ },
+ {
+  "tag": "kd_news",
+  "url": "https://keirin.kdreams.jp/news/",
+  "status": 200,
+  "file": "015_kd_news.html",
+  "bytes": 31119,
+  "words": {
+   "ライン": 1
+  }
+ }
+]
