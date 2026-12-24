@@ -1,0 +1,28 @@
+[
+ {
+  "tag": "wt_top",
+  "url": "https://www.winticket.jp/keirin/",
+  "status": 403,
+  "file": "000_wt_top.html",
+  "bytes": 3808,
+  "words": {}
+ },
+ {
+  "tag": "nk_top",
+  "url": "https://keirin.netkeirin.jp/",
+  "error": "HTTPSConnectionPool(host='keirin.netkeirin.jp', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='keirin.netkeirin.jp', port=443): Failed to resolve 'keirin.netkeirin.jp' ([Errno -2] Name or service not known)\"))"
+ },
+ {
+  "tag": "nk_news",
+  "url": "https://keirin.netkeirin.jp/news/",
+  "error": "HTTPSConnectionPool(host='keirin.netkeirin.jp', port=443): Max retries exceeded with url: /news/ (Caused by NameResolutionError(\"HTTPSConnection(host='keirin.netkeirin.jp', port=443): Failed to resolve 'keirin.netkeirin.jp' ([Errno -2] Name or service not known)\"))"
+ },
+ {
+  "tag": "kj_top",
+  "url": "https://keirin.jp/pc/top",
+  "status": 500,
+  "file": "003_kj_top.html",
+  "bytes": 662,
+  "words": {}
+ }
+]
