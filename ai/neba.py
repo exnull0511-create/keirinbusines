@@ -11,7 +11,7 @@
         "kind": "インネバ"/"飛びつき", "car": した選手の車番, "name": 名前, "target_car": 粘った・飛びついた相手（位置を争った選手）,
         "target_name", "actual": 本当に起きたか（つもり・警戒だけなら false）, "outcome": "取り切った"/"併走のまま"/"取れなかった"/"不明",
         "quote": 根拠の文}], "err": 失敗したときの理由}
-  data/neba/riders.json    {"updated", "races": 読ませたレース数, "riders": {名前: {"イン","飛","取り切った","短評のある出走","例":[...]}}}
+  data/neba/riders.json    {"updated", "races": 読ませたレース数, "riders": {名前: {"イン","飛","取り切った","短評のある出走","例":[...]}}}（同じレースの同じ選手は1回）
     「短評のある出走」＝短評が付いているレースに出た回数（その選手がインネバ・飛びつきをする割合の分母）
 """
 import argparse
@@ -156,9 +156,11 @@ def summary(a):
                 for e in r.get("entries") or []:
                     starts[e.get("name", "")] = starts.get(e.get("name", ""), 0) + 1
     for x in recs.values():
+        seen = set()  # 同じレースで同じ選手を2回数えない（1つの動きがインネバと飛びつきの両方に書かれることがある）
         for e in x["events"]:
-            if not e.get("actual") or not e.get("name"):
+            if not e.get("actual") or not e.get("name") or e["name"] in seen:
                 continue
+            seen.add(e["name"])
             k = "イン" if e["kind"] == "インネバ" else "飛"
             d = R.setdefault(e["name"], {"イン": 0, "飛": 0, "取り切った": 0, "例": []})
             d[k] += 1
