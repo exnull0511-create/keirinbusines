@@ -97,8 +97,9 @@ def meet_info(html: str, meet_id: str) -> dict:
     return {"meet_id": meet_id, "slug": slugs[0] if slugs else None, "days": days}
 
 
-def race_url(slug: str, meet_id: str, day: int, race_no: int) -> str:
-    return f"{BASE}/{slug}/racedetail/{meet_id}{day:02d}00{race_no:02d}/"
+def race_url(slug: str, meet_id: str, day: int, race_no: int, seq: int = 0) -> str:
+    """レース詳細のアドレス。seq はふだん 0（…日目00レース番号）。中止・順延した開催は 01、02… になる（2026-12-26 取手で確認）"""
+    return f"{BASE}/{slug}/racedetail/{meet_id}{day:02d}{seq:02d}{race_no:02d}/"
 
 
 # ---------- レース詳細の解析 ----------

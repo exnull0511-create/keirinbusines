@@ -129,6 +129,19 @@ def meets_for_month(cli: Client, st: Store, y: int, m: int, refresh: bool) -> di
     return cache
 
 
+def find_shifted(cli: Client, slug: str, mid: str, k: int, d: date):
+    """中止・順延した開催で、日付 d のレースのアドレス（何日目, 番号）を探す。1Rのページの日付が d と合うものを返す。無ければ None"""
+    for kk, seq in [(k, 1), (k - 1, 1), (k - 2, 1), (k, 2), (k - 1, 2), (k - 2, 2), (k - 3, 2), (k - 1, 3), (k - 2, 3), (k - 3, 3)]:
+        if kk < 1:
+            continue
+        url = race_url(slug, mid, kk, 1, seq)
+        html = cli.get(url)
+        r = parse_race(html, url) if html else None
+        if r and r.get("date") == d.isoformat():
+            return kk, seq
+    return None
+
+
 def races_on(cli: Client, st: Store, d: date) -> tuple[list[dict], bool]:
     """日付dの全レースを取得。戻り値: (レース一覧, 全レースに結果があるか)"""
     recent = (today_jst() - d).days <= 10
@@ -140,14 +153,31 @@ def races_on(cli: Client, st: Store, d: date) -> tuple[list[dict], bool]:
     for mid, info in meets.items():
         start = datetime.strptime(mid[2:], "%Y%m%d").date()
         k = (d - start).days + 1
-        if info.get("slug") and k in (info.get("days") or []):
-            targets.append((mid, info["slug"], k))
+        if not info.get("slug"):
+            continue
+        if k in (info.get("days") or []):
+            targets.append((mid, info["slug"], k, 0))
+        elif recent and 1 <= k <= 8:
+            # 中止・順延した開催は、日程の一覧に今日が無く、レースのアドレスも変わる。1Rの日付が合う組み合わせを探す
+            f = find_shifted(cli, info["slug"], mid, k, d)
+            if f:
+                print(f"  {d} {info['slug']} 順延した開催を見つけた（{f[0]}日目・アドレスの番号{f[1]:02d}）", flush=True)
+                targets.append((mid, info["slug"], f[0], f[1]))
     races, complete = [], True
-    for mid, slug, k in sorted(targets):
+    for mid, slug, k, seq in sorted(targets):
         for rn in range(1, 13):
-            url = race_url(slug, mid, k, rn)
+            url = race_url(slug, mid, k, rn, seq)
             html = cli.get(url)
             r = parse_race(html, url) if html else None
+            if rn == 1 and r and r.get("date") and r["date"] != d.isoformat() and recent:
+                # 日程の一覧では今日でも、順延でずれていることがある
+                f = find_shifted(cli, slug, mid, k, d)
+                if f and (f[0], f[1]) != (k, seq):
+                    print(f"  {d} {slug} 順延でずれていたので {f[0]}日目・番号{f[1]:02d} に切り替え", flush=True)
+                    k, seq = f[0], f[1]
+                    url = race_url(slug, mid, k, rn, seq)
+                    html = cli.get(url)
+                    r = parse_race(html, url) if html else None
             if not r:
                 break
             if r.get("date") and r["date"] != d.isoformat():
