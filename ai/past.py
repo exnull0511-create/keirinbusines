@@ -4,6 +4,7 @@
 
 使い方: python -m ai.past --data data --since 2026-09-01 --until 2026-12-23 [--shard 0 --shards 4] [--redo]
   済んだ日（3つとも有る日）は飛ばす。--redo なら作り直す。
+  監視が作った出走表（朝のオッズ）が既にある日は、締切前のオッズの記録に差し替える（odds_src が無いレースだけ）。
 オッズ: その日の締切前オッズの記録（odds_ts/）があれば、各レースの締切2〜5分前の最後の時点を使い、odds_src に「締切◯分前」と書く。
         記録が無ければ確定オッズを使い、odds_src に「確定オッズ」と書く（払戻を決めるオッズで、実際に買えた値とは違う）。
 保存先と形式は、毎日の監視（collector/watch.py）が作るものと同じ。
@@ -38,12 +39,33 @@ def preclose(data: Path, d: date, rid: str, n: int):
     return best
 
 
+def patch_odds(data: Path, d: date, lv: Path) -> str:
+    """監視が作った出走表（朝のオッズ）を、締切2〜5分前のオッズの記録に差し替える（odds_src が無いレースだけ）"""
+    T = json.loads(gzip.open(lv, "rt", encoding="utf-8").read())
+    k = 0
+    for r in T.get("races", []):
+        if r.get("odds_src"):
+            continue
+        n = r.get("n") or len(r.get("entries") or [])
+        p = preclose(data, d, r["race_id"], n)
+        if p:
+            r["odds"], r["odds_src"] = p["v"], f"締切{p['min_to_close']:.0f}分前（{str(p.get('at', ''))[11:16]}）"
+        else:
+            r["odds_src"] = "朝のオッズ"
+        k += 1
+    if not k:
+        return "済"
+    with gzip.open(lv, "wt", encoding="utf-8") as f:
+        json.dump(T, f, ensure_ascii=False)
+    return f"済（オッズを差し替え {k}レース）"
+
+
 def one(data: Path, d: date, redo: bool):
     from ai.assist import build_pairs
     from ai.live import write_live
     lv, rs, asf = data / "live" / f"{d}.json.gz", data / "live" / f"{d}-results.json", data / "assist" / f"{d}.json"
     if not redo and lv.exists() and rs.exists() and asf.exists():
-        return "済"
+        return patch_odds(data, d, lv)
     races = [r for r in load_day(data, d) if r.get("entries")]
     if not races:
         return "レースなし"
