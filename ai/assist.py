@@ -262,13 +262,33 @@ def _tmap_w(W):
     return {"w": out, "n": n}
 
 
+def _neba_before(data, d):
+    """インネバ・飛びつきの選手ごとの回数（ai/neba.py）。過去の日の画面を作るときに先の情報が混ざらないよう、d より前のレースだけで数える"""
+    try:
+        base = json.loads((data / "neba/riders.json").read_text(encoding="utf-8")).get("riders", {})
+        out = {}
+        for line in open(data / "neba/events.jsonl", encoding="utf-8"):
+            x = json.loads(line)
+            if x.get("err") or x["date"] >= d.isoformat():
+                continue
+            seen = set()
+            for e in x["events"]:
+                nm = e.get("name")
+                if not e.get("actual") or not nm or nm in seen:
+                    continue
+                seen.add(nm)
+                o = out.setdefault(nm, {"イン": 0, "飛": 0, "取り切った": 0, "短評のある出走": (base.get(nm) or {}).get("短評のある出走", 0)})
+                o["イン" if e["kind"] == "インネバ" else "飛"] += 1
+                o["取り切った"] += e.get("outcome") == "取り切った"
+        return out
+    except (OSError, ValueError, KeyError):
+        return {}
+
+
 def build_pairs(data, d, todays):
-    global NEBA
-    try:  # インネバ・飛びつきの選手ごとの回数（ai/neba.py）
-        NEBA = json.loads((Path(data) / "neba/riders.json").read_text(encoding="utf-8")).get("riders", {})
-    except (OSError, ValueError):
-        NEBA = {}
     """当日の各レースについて、ライン内で前後に並ぶ2人の過去の連係と、同じレースの相手との対戦成績"""
+    global NEBA
+    NEBA = _neba_before(Path(data), d)
     data = Path(data)
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     # 過去のレースを軽く読む（必要な項目だけ）

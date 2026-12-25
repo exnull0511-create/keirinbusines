@@ -1,0 +1,35 @@
+# 過去の日を予想アシストで見られるようにする（手動）。ai/past.py が、その日より前のデータだけで出走表・結果・予想アシスト用データを作り、
+# data ブランチの live/ と assist/ に保存する。済んだ日は飛ばす。1日およそ1分、4つに分けて同時に進める。
+name: past
+on:
+  workflow_dispatch:
+    inputs:
+      since: { default: "2026-09-01", description: "この日から" }
+      until: { default: "2026-12-23", description: "この日まで" }
+      redo: { default: "", description: "1 なら作り直す" }
+permissions:
+  contents: write
+jobs:
+  past:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    concurrency:
+      group: past-${{ matrix.shard }}
+      cancel-in-progress: false
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.11" }
+      - run: pip install -r collector/requirements.txt -r ai/requirements.txt
+      - run: bash tools/data_branch.sh checkout
+      - run: |
+          python -m ai.past --data data --since "${{ github.event.inputs.since }}" --until "${{ github.event.inputs.until }}" \
+            --shard ${{ matrix.shard }} --shards 4 ${{ github.event.inputs.redo == '1' && '--redo' || '' }}
+      - if: always()
+        run: bash tools/data_branch.sh push "過去の日の予想アシスト shard ${{ matrix.shard }}"

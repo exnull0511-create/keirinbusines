@@ -26,6 +26,9 @@ main{padding:10px 12px 40px;max-width:720px;margin:auto}
 .rec .h{display:flex;justify-content:space-between}.rec .n{color:var(--sub);margin-top:2px}
 a{color:var(--acc)}.note{font-size:12px;color:var(--sub);margin:12px 2px}
 .hide{display:none}
+.dbar{display:flex;align-items:center;gap:6px;margin:6px 0}.dbar button{font:inherit;font-size:13px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}.dbar button:disabled{opacity:.35}
+.dbar label{flex:1;position:relative;text-align:center;font-weight:800;font-size:15px;padding:6px;border:1px solid var(--line);border-radius:8px;background:var(--card)}.dbar input{position:absolute;inset:0;opacity:0;width:100%}
+.dbar2{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 6px}.dbar2 button{font:inherit;font-size:12px;padding:4px 10px;border:1px solid var(--acc);border-radius:14px;background:var(--card);color:var(--acc)}.dbar2 button.on{background:var(--acc);color:#fff}
 .tabs{display:flex;gap:6px;margin-top:8px}.tabs button{flex:1;font:inherit;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 .tabs button.on{background:var(--acc);color:var(--bg);border-color:var(--acc)}
 .race h2{font-size:15px;margin:0 0 4px}.ln{border-left:3px solid var(--acc);margin:8px 0 4px;padding-left:8px}
@@ -217,7 +220,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 <header>
   <h1>予想アシスト <a href="index.html" style="font-size:12px;font-weight:400">監視・記録 →</a></h1>
   <div class="meta" id="meta">読み込み中…</div>
-  <div class="tabs"><button id="t1" class="on" type="button">今日のレース</button><button id="t2" type="button">選手で探す</button><button id="t3" type="button">自分の記録</button></div>
+  <div class="tabs"><button id="t1" class="on" type="button">レース</button><button id="t2" type="button">選手で探す</button><button id="t3" type="button">自分の記録</button></div>
   <div class="hide" id="bar2">
     <div class="bar"><label class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
       <input id="q" type="search" placeholder="選手名で検索（例：古性）" autocomplete="off" enterkeyhint="search"><button type="button" id="qx" aria-label="消す" class="hide">×</button></label></div>
@@ -481,7 +484,26 @@ function draw() {
     (a.length > SHOWN ? `<button type="button" class="more" onclick="SHOWN+=40;draw()">さらに40人を表示</button>` : "");
 }
 const RAW = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/";
-const dt = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const TODAY = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+// ?d=YYYY-MM-DD で過去の日を見る（ai/past.py がその日より前のデータだけで作った出走表・予想アシスト用データ・結果）
+const QD = new URLSearchParams(location.search).get("d") || "";
+const dt = /^\d{4}-\d{2}-\d{2}$/.test(QD) && QD < TODAY ? QD : TODAY;
+const PAST = dt < TODAY;
+// 過去の日は、結果を隠して予想の練習ができる（隠す設定はこの端末に保存）。RESALL＝全部の結果、RES＝今見せている結果
+let HIDE = PAST && localStorage.getItem("hideRes") !== "0", REV = new Set(), RESALL = {};
+function setRes(j) { RESALL = j || {}; RES = HIDE ? Object.fromEntries(Object.entries(RESALL).filter(([k]) => REV.has(k))) : RESALL; }
+function reveal(rid) { REV.add(rid); setRes(RESALL); drawToday(); }
+function toggleHide() { HIDE = !HIDE; localStorage.setItem("hideRes", HIDE ? "1" : "0"); REV = new Set(); setRes(RESALL); drawToday(); }
+function goDate(d) { if (d) location.search = d >= TODAY ? "" : "?d=" + d; }
+function shiftDate(k) { const x = new Date(dt + "T00:00:00Z"); x.setUTCDate(x.getUTCDate() + k); goDate(x.toISOString().slice(0, 10)); }
+function dateBar() {
+  const w = "日月火水木金土"[new Date(dt + "T00:00:00Z").getUTCDay()];
+  return `<div class="dbar"><button type="button" onclick="shiftDate(-1)">‹ 前の日</button>
+    <label><input type="date" value="${dt}" max="${TODAY}" min="2024-01-01" onchange="goDate(this.value)"><span>${+dt.slice(5, 7)}/${+dt.slice(8)}（${w}）${PAST ? "" : "今日"}</span></label>
+    <button type="button" onclick="shiftDate(1)" ${PAST ? "" : "disabled"}>次の日 ›</button></div>` +
+    (PAST ? `<div class="dbar2"><button type="button" class="${HIDE ? "on" : ""}" onclick="toggleHide()">${HIDE ? "結果を隠している（練習用）" : "結果を表示している"}</button>
+      <button type="button" onclick="goDate('${TODAY}')">今日へ</button><span class="s">オッズはその日の締切2〜5分前の記録（無い日は確定オッズ）。データはその日より前の分だけで作ってある</span></div>` : "");
+}
 let D = {}, T = null, A = null, M = null;
 // 連係・対戦の実績（朝に1回）と、オッズの動き（監視が3分ごとに保存。1分ごとに読み直す）
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
@@ -492,9 +514,11 @@ let RES = {};
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
   // 終わったレースの結果（監視が締切8分後ごろから取得して3分ごとに保存）
-  fetch(RAW + "live/" + dt + "-results.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) { RES = j; drawToday(); } }).catch(() => {});
+  fetch(RAW + "live/" + dt + "-results.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) { setRes(j); drawToday(); } }).catch(() => {});
 }
-loadMoves(); setInterval(loadMoves, 60000);
+// 過去の日はオッズの動きを読まない（今日の分なので）。結果は1回だけ読む
+if (PAST) fetch(RAW + "live/" + dt + "-results.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) { setRes(j); drawToday(); } }).catch(() => {});
+else { loadMoves(); setInterval(loadMoves, 60000); }
 function rankBadge(r, c) {
   const x = RES[r.race_id], y = x && x.order.find(o => o.car === c);
   return y ? `<span class="rk r${y.rank <= 3 ? y.rank : "x"}">${y.rank}着</span>` : "";
@@ -665,7 +689,7 @@ async function settle(bets) {
   for (const b of need) (byDate[b.race_date] = byDate[b.race_date] || []).push(b);
   for (const [d, bs] of Object.entries(byDate)) {
     let res = {};
-    if (d === dt) res = RES;
+    if (d === dt) res = RESALL;
     else {
       try {
         const x = await fetch(RAW + "races/" + d.slice(0, 4) + "/" + d + ".jsonl.gz");
@@ -717,11 +741,11 @@ async function loadMine() {
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};
 const isS = r => r.entries.some(e => String(e.class || "").startsWith("S"));
-const isDone = r => r.finished || (T.date === dt && r.close_time && nowHM() > addMin(r.close_time, 5));
+const isDone = r => (r.finished && !(HIDE && !REV.has(r.race_id))) || (T.date === TODAY && r.close_time && nowHM() > addMin(r.close_time, 5));
 const dayLabel = rid => { const n = parseInt(String(rid).slice(10, 12), 10); return n === 1 ? "初日" : n + "日目"; };
 function untilText(r) {
   if (isDone(r)) return '<span class="s">終了</span>';
-  if (T.date !== dt || !r.close_time) return `締切${esc(r.close_time || "")}`;
+  if (T.date !== TODAY || !r.close_time) return `締切${esc(r.close_time || "")}`;
   const [h, m] = r.close_time.split(":").map(Number), [nh, nm] = nowHM().split(":").map(Number);
   const d = h * 60 + m - (nh * 60 + nm);
   if (d < 0) return '<span class="warn">締切済</span>';
@@ -771,7 +795,7 @@ async function refreshOdds(rid) {
   } catch (e) { if (el) el.textContent = "取得できませんでした（" + e.message + "）"; }
 }
 function marketTenkai(r, ent) {
-  const mv0 = M && M.races && M.races[r.race_id], fr = FRESH[r.race_id];
+  const mv0 = !PAST && M && M.races && M.races[r.race_id], fr = !PAST && FRESH[r.race_id];
   const n = r.n || r.entries.length;
   // 取り直したオッズが監視の最新より新しければ、そちらを使う
   const useFr = fr && fr.n === n && fr.v && !(mv0 && mv0.v && (mv0.now_at || "") > fr.at);
@@ -827,7 +851,7 @@ function marketTenkai(r, ent) {
   // 決まった展開が上位8つに入っていないとき
   const wg = wk && G[wk], miss = wg && !top.includes(wg) ? `<div class="hitn">決まった展開：${wg.t === "TK" ? TKN.TK : wg.t === "T3" ? TKN.T3 : `${nm(lines[wg.li][wg.t[0] === "L" ? 0 : 1])}：${TKN[wg.t]}`}（市場の見込み ${(wg.q * 100).toFixed(1)}%・上位8つの外）　的中 ${esc(wo)}${wodds ? ` ${wodds}倍` : ""}${wpay ? `　払戻 ${Number(wpay.payout || 0).toLocaleString()}円` : ""}</div>` : "";
   const src = useFr ? `${esc(fr.at)}時点（取り直し）のオッズ` : mv && mv.v ? `${esc(mv.now_at)}時点（締切${mv.now_min}分前）のオッズ` : "朝のオッズ";
-  const btn = isDone(r) || !r.url ? "" : `<div><button type="button" onclick="refreshOdds('${r.race_id}')">最新オッズで取り直す</button> <span class="s" id="fr-${r.race_id}"></span></div>`;
+  const btn = PAST || isDone(r) || !r.url ? "" : `<div><button type="button" onclick="refreshOdds('${r.race_id}')">最新オッズで取り直す</button> <span class="s" id="fr-${r.race_id}"></span></div>`;
   return `<div class="mkt"><div class="s">市場が見ている展開（${src}から逆算）。タップでその展開の30〜300倍の目</div>${btn}${body}${miss}
     <div class="s">ほかの展開 合計${(rest * 100).toFixed(1)}%。％は3連単オッズから出した「その形で決まる」見込みの合計。
     「過去」は今と同じ売れ方（${esc(pat)}${PS ? `、過去${PS.races.toLocaleString()}レース` : ""}）で、同じ順位のラインの同じ展開が実際に決まった割合と、その展開の30〜300倍の目を全部買ったときの回収率（確定オッズでの計算。${TSTAT ? esc(TSTAT.from) + "〜" + esc(TSTAT.to) : "集計の読み込み中"}）。全体の平均は約75%。</div></div>`;
@@ -859,6 +883,7 @@ function h2hHtml(r, c, ent) {
 }
 function resultHtml(r, ent) {
   const x = RES[r.race_id];
+  if (!x && HIDE && RESALL[r.race_id]) return `<div class="res"><button type="button" onclick="reveal('${r.race_id}')">このレースの結果を見る</button> <span class="s">結果は隠しています（練習用）</span></div>`;
   if (!x) return isDone(r) ? `<div class="res s">結果：取得待ち（締切の8分後ごろから表示）</div>` : "";
   const km = {逃: "逃げ", 捲: "捲り", 差: "差し", マ: "マーク"};
   const top = x.order.slice(0, 3).map(y => `<div><b>${y.rank}着</b> <span class="no">${y.car}</span>${esc((ent[y.car] || {}).name || "")}　<span class="s">${y.kimarite ? esc(km[y.kimarite] || y.kimarite) : ""}${y.lap ? "　上り" + y.lap : ""}${y.sb ? "　" + esc(y.sb) : ""}</span></div>`).join("");
@@ -1286,11 +1311,11 @@ function meetVid(name, x, official) {
 // 買い目を採点すると、どの形をカバーしていて、どこが抜けているかを表示する（mapCover）。
 const TMAP = {};
 function curOdds(r) {
-  const mv0 = M && M.races && M.races[r.race_id], fr = FRESH[r.race_id], n = r.n || r.entries.length;
+  const mv0 = !PAST && M && M.races && M.races[r.race_id], fr = !PAST && FRESH[r.race_id], n = r.n || r.entries.length;
   const useFr = fr && fr.n === n && fr.v && !(mv0 && mv0.v && (mv0.now_at || "") > fr.at);
   if (useFr) return {v: fr.v, src: `${fr.at}時点（取り直し）`};
   if (mv0 && mv0.v) return {v: mv0.v, src: `${mv0.now_at}時点（締切${mv0.now_min}分前）`};
-  return r.odds && r.odds.length ? {v: r.odds, src: "朝のオッズ"} : null;
+  return r.odds && r.odds.length ? {v: r.odds, src: r.odds_src || (PAST ? "記録のオッズ" : "朝のオッズ")} : null;
 }
 function tenkaiMap(r, ent, lp) {
   const o = curOdds(r), n = r.n || r.entries.length, lines = lp.map(([l]) => l), TW = A && A.tmap_w;
@@ -1512,9 +1537,9 @@ function restoreUI(el, k) {
 }
 function drawToday() {
   const el = document.getElementById("today");
-  if (!T) { el.innerHTML = '<p class="note">今日の出走表を読み込み中…</p>'; return; }
+  if (!T) { if (!el.innerHTML.includes("dbar")) el.innerHTML = dateBar() + '<p class="note">出走表を読み込み中…</p>'; return; }
   const vs = venues();
-  if (!vs.length) { el.innerHTML = `<p class="note">${T.date} はレースがありません。</p>`; return; }
+  if (!vs.length) { el.innerHTML = dateBar() + `<p class="note">${T.date} はレースがありません。</p>`; return; }
   const V = SEL.venue && vs.find(v => v.venue === SEL.venue);
   if (!V) {
     // 開催場の一覧（次のレースの締切が近い順。今日の分が終わった場は下へ）
@@ -1526,14 +1551,14 @@ function drawToday() {
         <div class="vx">›</div></div>`;
     };
     const sv = vs.filter(v => v.cls === "S"), av = vs.filter(v => v.cls === "A");
-    el.innerHTML = (sv.length ? `<h3 class="hd">S級の開催<span class="s">　映像分析あり</span></h3>` + sv.map(card1).join("") : "") +
+    el.innerHTML = dateBar() + (sv.length ? `<h3 class="hd">S級の開催<span class="s">　映像分析あり</span></h3>` + sv.map(card1).join("") : "") +
       (av.length ? `<h3 class="hd">A級・ガールズの開催<span class="s">　公式記録とオッズから展開を読む</span></h3>` + av.map(card1).join("") : "");
     return;
   }
   const r = V.races.find(x => x.race_no === SEL.race) || V.next || V.races[0];
   const chips = V.races.map(x => `<button type="button" class="chip ${x.race_no === r.race_no ? "on" : ""} ${isDone(x) ? "done" : ""}" onclick="go('${esc(V.venue)}', ${x.race_no}, false)">${x.race_no}R</button>`).join("");
   const keep = saveUI(el, r.race_id);
-  el.innerHTML = `<div class="nav"><button type="button" class="back" onclick="history.back()">‹ 開催場</button>
+  el.innerHTML = (PAST ? `<div class="s" style="margin:4px 0">${+dt.slice(5, 7)}/${+dt.slice(8)} のレース（過去の日）</div>` : "") + `<div class="nav"><button type="button" class="back" onclick="history.back()">‹ 開催場</button>
       <span class="vn">${esc(V.venue)}</span> <span class="gb g${esc(V.grade || "")}">${esc(V.grade || "")}</span> <span class="s">${esc(V.day)}</span></div>
     <div class="chips2">${chips}</div>
     <div class="card race ${isDone(r) ? "fin" : ""}"><h2>${r.race_no}R <span class="tag">${esc(r.race_type || "")}　発走${esc(r.start_time || "")}　</span>${untilText(r)}</h2>
@@ -1550,7 +1575,8 @@ async function loadToday() {
     drawToday();
   } catch (e) {
     // 今日の出走表は、オッズ監視が朝に全レースを取得・採点してから保存する（8時過ぎ）。それまでは待って読み直す
-    document.getElementById("today").innerHTML = `<p class="note">${dt} の出走表を準備中です（毎朝8時過ぎに出ます）。2分ごとに自動で読み直します。</p>`;
+    if (PAST) { document.getElementById("today").innerHTML = dateBar() + `<p class="note">${dt} の分はまだ作っていません（過去の日は past ワークフローで作ります）。</p>`; return; }
+    document.getElementById("today").innerHTML = dateBar() + `<p class="note">${dt} の出走表を準備中です（毎朝8時過ぎに出ます）。2分ごとに自動で読み直します。</p>`;
     setTimeout(loadToday, 120000);
   }
 }

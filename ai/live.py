@@ -65,6 +65,7 @@ def write_live(data, d, meta, todays, score=True):
                      "url": r["url"],
                      "lines": r["line"]["lines"], "tactics": r["line"]["tactics"],
                      "n": (r["odds"].get("3連単") or {}).get("n", len(r["entries"])), "odds": (r["odds"].get("3連単") or {}).get("v", []), "ai": s,
+                     **({"odds_src": r["odds_src"]} if r.get("odds_src") else {}),
                      "result": [{k: x[k] for k in ("rank", "car", "kimarite", "sb")} for x in r["result"]],
                      "refund": [p for p in r["refund"] if p["bet"] == "3連単"]})
     out = data / "live"
