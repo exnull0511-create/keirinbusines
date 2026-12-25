@@ -1,0 +1,50 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://keirin.kdreams.jp/toride/racecard/2320261225010000/",
+  "status": 200,
+  "file": "000_url0.html",
+  "bytes": 8757,
+  "words": {}
+ },
+ {
+  "tag": "url1",
+  "url": "https://keirin.kdreams.jp/kaisai/race-news/2320261225/23202612250100/",
+  "status": 200,
+  "file": "001_url1.html",
+  "bytes": 63818,
+  "words": {
+   "インタビュー": 1,
+   "ライン": 1
+  }
+ },
+ {
+  "tag": "url2",
+  "url": "https://keirin.kdreams.jp/schedule/search/2026/12/",
+  "status": 200,
+  "file": "002_url2.html",
+  "bytes": 185199,
+  "words": {
+   "ライン": 1
+  }
+ },
+ {
+  "tag": "url3",
+  "url": "https://keirin.netkeiba.com/race/race_list/?kaisai_date=20261226",
+  "status": 200,
+  "file": "003_url3.html",
+  "bytes": 49720,
+  "words": {
+   "ライン": 1,
+   "comment": 1
+  }
+ },
+ {
+  "tag": "url4",
+  "url": "https://keirin.kdreams.jp/hiratsuka/racecard/3520261225010000/",
+  "status": 200,
+  "file": "004_url4.html",
+  "bytes": 8757,
+  "words": {}
+ }
+]
