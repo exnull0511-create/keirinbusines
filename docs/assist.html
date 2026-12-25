@@ -87,7 +87,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .upv{color:var(--warn);font-weight:800}.dnv{color:#3f6fb5;font-weight:700}.pr{font-size:12px;color:var(--sub);margin-top:2px}
 .h2h{font-size:12px;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--bg)}
 .cb{display:inline-block;font-size:12px;font-weight:800;border-radius:5px;padding:0 6px;margin-left:2px;color:#fff}
-.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}
+.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
@@ -1443,7 +1443,7 @@ function powerRow(r, c) {
   const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${chigRow(r, c)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
 }
 // 番手の千切れの印（ai/assist.py の chig と pairs）。直近7日に番手で千切れた・口が開いた、この先頭との連係で千切れたことがある
 // 検証では、こういう番手は先頭が後ろから仕掛けたときに千切れやすかった（38%、ふつうは30%）。映像2.5か月分の目安
@@ -1457,6 +1457,14 @@ function chigRow(r, c) {
   const p = (X.pairs || []).find(x => x.a === L[0] && x.b === L[1]);
   if (p && p.vid && (p.chigire + (p.hanare || 0)) > 0) out.push(`<span class="cb dn">${L[0]}番との連係で千切れ ${p.chigire + (p.hanare || 0)}/${p.vid}</span>`);
   return out.length ? `<div class="kcr">${out.join("")}<span class="s">後ろからの仕掛けに注意</span></div>` : "";
+}
+// インネバ・飛びつきをよくする選手（ai/neba.py が短評から数えた回数）。癖は続く（前半2回以上の選手は後半も約3倍やる）が、
+// 起きるのは出走の1〜2%で、この選手がいるだけでは主導権のラインの番手の成績は変わらなかった（2025-07以降 3,236レース）。読みの材料で、買い目を変える根拠ではない
+function nebaRow(r, c) {
+  const x = A && A.races && A.races[r.race_id] && (A.races[r.race_id].neba || {})[c];
+  if (!x) return "";
+  const k = [x.in ? `イン${x.in}` : "", x.tobi ? `飛びつき${x.tobi}` : ""].filter(Boolean).join("・");
+  return `<div class="kcr"><span class="cb nb">インネバ・飛びつき多め</span><span class="s">${x.in + x.tobi}回（${k}）/${x.n}走・取り切り${x.get}回。位置を争う動きに注意</span></div>`;
 }
 // 勝ち切り力（これまで1着がオッズの見込みより多いか）と節目の印（ai/power.py）。過去の検証で、次の走の1着が見込みとずれたもの
 function kachiRow(P) {

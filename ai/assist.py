@@ -10,6 +10,7 @@
    {"date", "races": {race_id: {
       "pairs": [{"a", "b", "n", "onetwo", "both3", "b_ahead", "a_win", "chigire", "hanare", "vid"}],   ライン内で前後に並ぶ2人（a が前）。過去に同じ並びで走った回数と結果
                  chigire/hanare＝映像で後ろの選手が「千切れた」「少し離れた（口が開いた）」回数（vid＝映像のあるレース数）
+      "neba": {車番: {"in", "tobi", "get", "n"}}   インネバ・飛びつきを3回以上した選手（短評から。in＝インネバ、tobi＝飛びつき、get＝位置を取り切った、n＝短評のある出走）
       "chig": {車番: [{"date", "f"（千切れた／少し離れた）}]}   今日番手を走る選手が、直近7日以内に番手で千切れた・口が開いたレース（映像）
          検証（S級の映像4,913ライン）：直近に千切れ・口が開いた番手は、先頭が後ろから仕掛けたとき次も38%（付いて行けた番手は30%）千切れ・口が開いた。
          同じ先頭との連係で千切れたことがある組み合わせは30%（ほかは23〜25%）。2.5か月分の映像なので目安
@@ -262,6 +263,11 @@ def _tmap_w(W):
 
 
 def build_pairs(data, d, todays):
+    global NEBA
+    try:  # インネバ・飛びつきの選手ごとの回数（ai/neba.py）
+        NEBA = json.loads((Path(data) / "neba/riders.json").read_text(encoding="utf-8")).get("riders", {})
+    except (OSError, ValueError):
+        NEBA = {}
     """当日の各レースについて、ライン内で前後に並ぶ2人の過去の連係と、同じレースの相手との対戦成績"""
     data = Path(data)
     names = {e["name"] for r in todays for e in r.get("entries", [])}
@@ -360,6 +366,11 @@ def build_pairs(data, d, todays):
                 rows.append({"vs": c2, "n": len(common), "w": w, "l": len(common) - w})
             if rows:
                 h2h[c] = sorted(rows, key=lambda x: -x["n"])
+        neba = {}
+        for c, nm in ent.items():
+            x = NEBA.get(nm)
+            if x and x["イン"] + x["飛"] >= 3:
+                neba[c] = {"in": x["イン"], "tobi": x["飛"], "get": x["取り切った"], "n": x.get("短評のある出走", 0)}
         chig = {}
         for l in (r.get("line") or {}).get("lines") or []:
             if len(l) >= 2 and ent.get(l[1]):
@@ -367,7 +378,7 @@ def build_pairs(data, d, todays):
                       if rid in vid and (vid[rid].get(c) or {}).get("follow") in ("千切れた", "少し離れた")]
                 if hs:
                     chig[l[1]] = hs
-        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h, "chig": chig, "shudo": _shudo_race(r, ent, lead, shudo)}
+        out[r["race_id"]] = {"pairs": pairs, "h2h": h2h, "chig": chig, "neba": neba, "shudo": _shudo_race(r, ent, lead, shudo)}
     p = data / "assist" / f"{d.isoformat()}.json"
     p.parent.mkdir(parents=True, exist_ok=True)
     try:
