@@ -160,12 +160,20 @@ def standby(data, why):
     return "morning"
 
 
-def assist_stale(data, d):
+def assist_stale(data, d, rids=None):
     """予想アシスト用データ（assist/当日.json）を作る（作り直す）必要があるか。
-    無い、または前日のレースファイルが手元にあるのに、それより前の状態で作られていたら True"""
+    無い、今日のレース（rids）が入っていない、または前日のレースファイルが手元にあるのにそれより前の状態で作られていたら True
+    （12/26 順延した開催を後から見つけたとき、アシストに入らなかったため rids も見る）"""
     p = data / "assist" / f"{d.isoformat()}.json"
     if not p.exists():
         return True
+    if rids:
+        try:
+            have = set(json.loads(p.read_text(encoding="utf-8")).get("races") or {})
+        except Exception:
+            return True
+        if set(rids) - have:
+            return True
     y = d - timedelta(days=1)
     if not (data / "races" / str(y.year) / f"{y.isoformat()}.jsonl.gz").exists():
         return False   # 前日分がまだ届いていない。届くまで待つ
@@ -502,7 +510,7 @@ def main(argv=None):
             finally:
                 asst["busy"] = False
         asst["run"] = _pairs
-        if assist_stale(a.data, d):
+        if assist_stale(a.data, d, list(R)):
             asst["at"] = time.time()
             threading.Thread(target=_pairs, daemon=True).start()
     folder = a.data / "odds_ts" / d.isoformat()
@@ -522,7 +530,7 @@ def main(argv=None):
         # 予想アシスト用データが前日分の結果より前に作られていたら、届いた後に作り直す（10分ごとに確認）
         if asst["run"] and not asst["busy"] and time.time() - asst["at"] >= 600:
             asst["at"] = time.time()
-            if assist_stale(a.data, d):
+            if assist_stale(a.data, d, list(R)):
                 print(now_jst().strftime("%H:%M"), "前日分の結果が届いたので、予想アシスト用データ（今節の記録）を作り直す", flush=True)
                 threading.Thread(target=asst["run"], daemon=True).start()
         # 採点に入っていない締切前のレースがあれば、30分ごとに採点し直す（入っていないと推奨の判定ができない）
