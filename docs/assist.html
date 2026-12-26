@@ -585,22 +585,24 @@ async function rpc(fn, body) {
   if (!r.ok) throw new Error(await r.text());
   const t = await r.text(); return t ? JSON.parse(t) : null;
 }
-// 買い目の書き方：「1-2-3」「1-23-235」「1-2,3-2,3,5」「BOX1235」。空白・改行・/ で複数
+// 買い目の書き方：「1-2-3」「1-23-235」「1-5-全」「2=7-45」（1着2着の裏表）「1-2,3-2,3,5」「BOX1235」。空白・改行・/ で複数。読めなかった部分は BETNG に残す
+let BETNG = [];
 function parseBets(txt, n) {
-  const out = new Set();
-  const grp = g => (g.includes(",") ? g.split(",") : g.split("")).map(Number).filter(x => x >= 1 && x <= n);
-  for (const raw of txt.replace(/[　\s\/]+/g, " ").trim().split(" ")) {
+  const out = new Set(); BETNG = [];
+  const grp = g => g === "全" ? Array.from({length: n}, (_, i) => i + 1) : /^[1-9,]+$/.test(g) ? (g.includes(",") ? g.split(",") : g.split("")).map(Number) : [];
+  const ok = g => g.length && g.every(x => x >= 1 && x <= n);
+  const add = (A, B, C) => { for (const a of A) for (const b of B) for (const d of C) if (a !== b && b !== d && a !== d) out.add(`${a}-${b}-${d}`); };
+  for (const raw of txt.normalize("NFKC").replace(/[\s\/]+/g, " ").trim().split(" ")) {
     if (!raw) continue;
-    const t = raw.replace(/[ー－=＝]/g, "-").toUpperCase();
-    if (t.startsWith("BOX")) {
-      const c = grp(t.slice(3));
-      for (const a of c) for (const b of c) for (const d of c) if (a !== b && b !== d && a !== d) out.add(`${a}-${b}-${d}`);
-      continue;
-    }
-    const p = t.split("-");
-    if (p.length !== 3) continue;
-    const [A, B, C] = p.map(grp);
-    for (const a of A) for (const b of B) for (const d of C) if (a !== b && b !== d && a !== d) out.add(`${a}-${b}-${d}`);
+    const t = raw.replace(/[ー－―−‐]/g, "-").replace(/[＝]/g, "=").toUpperCase();
+    if (t.startsWith("BOX")) { const c = grp(t.slice(3)); if (ok(c) && c.length > 2) add(c, c, c); else BETNG.push(raw); continue; }
+    const m = t.match(/^([^-=]+)([-=])([^-=]+)([-=])([^-=]+)$/), g = m ? [grp(m[1]), grp(m[3]), grp(m[5])] : [];
+    if (!m || !g.every(ok)) { BETNG.push(raw); continue; }
+    const [A, B, C] = g;
+    add(A, B, C);
+    if (m[2] === "=") add(B, A, C);
+    if (m[4] === "=") add(A, C, B);
+    if (m[2] === "=" && m[4] === "=") { add(B, C, A); add(C, A, B); add(C, B, A); }
   }
   return [...out];
 }
@@ -637,7 +639,7 @@ function scoreBets(r, combos, over) {
 let LAST = null;
 function betPanel(r) {
   return `<details class="bp"><summary>${isDone(r) ? "買った買い目を記録する（レース後）" : "買い目を採点・記録する"}</summary>
-    <textarea id="bt" rows="2" placeholder="例）1-2-3　1-23-235　1-2,3-2,3,5　BOX1235（空白で複数）"></textarea>
+    <textarea id="bt" rows="2" placeholder="例）1-2-3　1-23-235　1-5-全　2=7-45　BOX1235（空白で複数）"></textarea>
     <button type="button" onclick="doScore('${r.race_id}')">採点</button><div id="bs"></div></details>`;
 }
 // 終わったレースは、監視が記録した締切前の最後のオッズで採点する（なければ朝のオッズ）
@@ -662,21 +664,40 @@ async function doScore(rid) {
   const rows = sc.rows.sort((a, b) => b.ev - a.ev).map(x => `<tr class="${x.judge.endsWith("割安") ? "good" : x.judge === "割高" ? "bad" : ""}"><td>${x.combo}</td><td>${x.odds}倍</td><td>${(x.q * 100).toFixed(1)}%</td><td>${(x.p * 100).toFixed(1)}%</td><td>${x.ev}</td><td>${x.judge}${x.move ? "・" + x.move : ""}</td></tr>`).join("");
   el.innerHTML = `<div class="s">${esc(sc.src)}。期待値＝AIの確率×オッズ。何も考えずに買うと平均0.75（控除率25%）。1.1以上=割安、0.85以上=やや割安、0.7未満=割高</div>
     <table class="bt"><tr><th>目</th><th>オッズ</th><th>市場</th><th>AI</th><th>期待値</th><th>判定</th></tr>${rows}</table>
+    ${BETNG.length ? `<div class="warn"><b>読めなかった買い目：${BETNG.map(esc).join("、")}</b>（点数に入っていません。書き直して、もう一度「採点」を押してください）</div>` : ""}
     <div>${sc.rows.length}点　合成オッズ ${sc.synth}倍　当たる見込み ${(sc.hitp * 100).toFixed(1)}%　全体の期待値 ${sc.ev.toFixed(2)}</div>
     <div class="rec"><input id="bu" type="number" value="100" step="100" style="width:90px">円/点　<input id="btag" placeholder="読みの種類（例：番手差せない）" style="width:60%">
-    <textarea id="br" rows="2" placeholder="理由（一言）"></textarea><button type="button" onclick="doRecord()">この買い目を記録</button><span id="bm" class="s"></span></div>`;
+    <textarea id="br" rows="2" placeholder="理由（一言）"></textarea>
+    <label style="display:block;margin:6px 0"><input type="checkbox" id="bn" onchange="document.getElementById('bnu').hidden=!this.checked"> noteで売る（公開成績に載せる）</label>
+    <input id="bnu" type="url" hidden placeholder="noteのURL（後からでも入れられます）" style="width:100%;margin-bottom:6px"><button type="button" onclick="doRecord()">この買い目を記録</button><span id="bm" class="s"></span></div>`;
 }
 async function doRecord() {
   const m = document.getElementById("bm");
   if (!tok()) { m.textContent = "「自分の記録」タブで合言葉を入れてください"; return; }
   const {r, sc, txt, late} = LAST, unit = +document.getElementById("bu").value || 100;
+  const ng = parseBets(txt, r.n || r.entries.length) && BETNG;
+  if (ng.length && !confirm(`読めなかった買い目があります：${ng.join("、")}\nこのまま、読めた${sc.rows.length}点だけを記録しますか？`)) return;
+  const pub = document.getElementById("bn").checked, url = document.getElementById("bnu").value.trim();
   try {
-    await rpc("keirin_add_bet", {p_bet: {race_id: r.race_id, race_date: T.date, venue: r.venue, race_no: r.race_no, close_time: r.close_time,
+    const id = await rpc("keirin_add_bet", {p_bet: {race_id: r.race_id, race_date: T.date, venue: r.venue, race_no: r.race_no, close_time: r.close_time,
       min_to_close: sc.min, input: txt, tickets: sc.rows, unit, total: unit * sc.rows.length,
       tag: document.getElementById("btag").value, reason: document.getElementById("br").value, late}});
     if (late) loadMine();   // 結果が出ていれば、すぐ当たり外れを付ける
-    m.textContent = `記録しました（${sc.rows.length}点・${(unit * sc.rows.length).toLocaleString()}円）`;
+    let st = "";
+    if (pub) {
+      try { st = await rpc("keirin_set_note", {p_id: id, p_on: true, p_url: url}) === "pre" ? "　公開成績に載せました（締切前に登録）" : "　公開成績に載せました（締切後なので、成績には数えません）"; }
+      catch (e) { st = "　公開成績には載せられませんでした。「自分の記録」からやり直せます：" + e.message.slice(0, 80); }
+    }
+    m.textContent = `記録しました（${sc.rows.length}点・${(unit * sc.rows.length).toLocaleString()}円）${st}`;
   } catch (e) { m.textContent = "記録に失敗：" + e.message.slice(0, 80); }
+}
+// 記録した買い目を、noteの公開成績（note.html）に載せる・URLを直す・外す
+async function setNote(id, on) {
+  const url = on ? prompt("noteのURL（まだ無ければ空のままでOK）", "") : null;
+  if (on && url === null) return;
+  if (!on && !confirm("公開成績から外しますか？")) return;
+  try { await rpc("keirin_set_note", {p_id: id, p_on: on, p_url: url}); loadMine(); }
+  catch (e) { let t = e.message; try { t = JSON.parse(t).message; } catch (_) {} alert(t); }
 }
 // 自分の記録：一覧・当たり外れの自動判定・回収率
 async function settle(bets) {
@@ -728,11 +749,12 @@ async function loadMine() {
   const tagRows = Object.entries(tags).sort((a, b) => b[1][1] - a[1][1]).map(([t, v]) => `<tr><td>${esc(t)}</td><td>${v[0]}</td><td>${v[3]}</td><td>${v[1] ? Math.round(v[2] / v[1] * 100) : 0}%</td></tr>`).join("");
   const list = bets.map(b => `<div class="rec2"><div class="h"><span>${esc(b.race_date.slice(5))} ${esc(b.venue)}${b.race_no}R${b.late ? '<span class="s">（後から記録）</span>' : ""}　${b.tickets.length}点 ${b.total.toLocaleString()}円</span>
       <span>${b.hit === null ? '<span class="s">結果待ち</span>' : b.hit ? `<b class="warn">的中 ${b.payout.toLocaleString()}円</b>` : `<span class="s">外れ（${esc(b.result)}）</span>`}</span></div>
-      <div class="s">${esc(b.input || "")}　${b.tag ? "［" + esc(b.tag) + "］" : ""}${esc(b.reason || "")}　記録時の期待値 ${(b.tickets.reduce((a, t) => a + t.ev, 0) / b.tickets.length).toFixed(2)}</div></div>`).join("");
+      <div class="s">${esc(b.input || "")}　${b.tag ? "［" + esc(b.tag) + "］" : ""}${esc(b.reason || "")}　記録時の期待値 ${(b.tickets.reduce((a, t) => a + t.ev, 0) / b.tickets.length).toFixed(2)}</div>
+      <div class="s">${b.note_at ? `✓ note公開成績に掲載中　<a href="#" onclick="setNote(${b.id},true);return false">URLを入れる</a>　<a href="#" onclick="setNote(${b.id},false);return false">外す</a>` : `<a href="#" onclick="setNote(${b.id},true);return false">note公開成績に載せる</a>`}</div></div>`).join("");
   el.innerHTML = `<div class="card"><b>成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
-    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。</p></div>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
 }
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};

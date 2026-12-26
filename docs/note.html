@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>競輪予想note 成績</title>
+<meta name="description" content="noteで販売した競輪3連単予想の成績。買い目は締切前に登録し、当たりも外れも自動で載せています。">
+<meta property="og:title" content="競輪予想note 成績">
+<meta property="og:description" content="当たりも外れも全部公開。締切前に登録した3連単予想の回収率・収支。">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary">
+<!-- noteの公開成績。データは Supabase の窓口 note-results から読む（supabase/functions/note-results）。
+     登録は予想アシストの「この買い目を記録」で「noteで売る」に印を付ける。締切前に登録した分だけを成績に数える。 -->
+<style>
+:root{--bg:#f4f5f2;--card:#fff;--ink:#14201b;--sub:#5c6963;--line:#dfe3dd;--acc:#0b6b4f;--hit:#b4232a;--hitbg:#fdf0ef;--grid:#e8ebe6}
+@media (prefers-color-scheme:dark){:root{--bg:#101513;--card:#19201d;--ink:#eef2ef;--sub:#9daaa3;--line:#2b3531;--acc:#3fae88;--hit:#ff8f88;--hitbg:#33201f;--grid:#27302c}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:22px 16px 48px}
+h1{font-size:20px;margin:0;letter-spacing:.02em}
+h2{font-size:16px;margin:30px 0 10px}
+p{margin:0}
+.sub{color:var(--sub);font-size:13px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:18px 16px}
+.hero{margin-top:16px}
+.hero .v{font-size:60px;line-height:1.1;font-weight:700;letter-spacing:-.02em}
+.hero .v small{font-size:28px;font-weight:600;margin-left:2px}
+.st{display:grid;grid-template-columns:1fr 1fr;gap:14px 12px;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+.st b{display:block;font-size:20px;line-height:1.35}
+.few{margin-top:14px;font-size:13px;color:var(--sub)}
+svg{display:block;width:100%;height:auto;touch-action:pan-y}
+svg text{fill:var(--sub);font-size:11px}
+.tip{min-height:22px;font-size:13px;color:var(--sub);margin-bottom:6px}
+.tip b{color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+th{font-weight:500;color:var(--sub);font-size:12px;text-align:right;padding:0 0 6px}
+td{text-align:right;padding:8px 0;border-top:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+.r{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 14px;margin-bottom:10px}
+.r.hit{background:var(--hitbg);border-color:var(--hit)}
+.r .t{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.r .t b{font-size:16px}
+.res{font-weight:700;white-space:nowrap}
+.hit .res{color:var(--hit)}
+.r .m{font-size:13px;color:var(--sub);margin-top:2px}
+.r .k{font-size:15px;margin-top:8px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pre{color:var(--acc);font-weight:600}
+a{color:var(--acc)}
+.r a.go{display:inline-block;margin-top:8px;font-size:14px;padding:4px 0}
+button{font:inherit;font-size:15px;color:var(--acc);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px;width:100%;cursor:pointer}
+button:focus-visible,a:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.rule li{margin:0 0 6px}
+.rule{padding-left:1.2em;margin:0;font-size:14px}
+footer{margin-top:30px;font-size:12px;color:var(--sub)}
+</style>
+</head>
+<body>
+<main>
+  <h1>競輪予想note 成績</h1>
+  <p class="sub" id="at">読み込み中…</p>
+  <div id="app"></div>
+  <h2>成績の付け方</h2>
+  <ul class="rule">
+    <li>この成績表を始めてからnoteで販売した3連単の予想を、当たりも外れも載せています。</li>
+    <li>成績に数えるのは、<b>締切前に買い目を登録したレースだけ</b>です。登録した時刻は自動で付き、締切後は成績から外せません。</li>
+    <li>買い目の中身は、購入した方のために締切後に公開します。</li>
+    <li>回収率は、各買い目を同じ金額で買った場合の「払戻の合計÷購入の合計」です。noteの代金は含みません。</li>
+  </ul>
+  <footer>過去の成績は、今後の的中や利益を約束するものではありません。車券の購入は20歳になってから。無理のない範囲でお楽しみください。</footer>
+</main>
+<script>
+const API = "https://gxiqgqipvgfofcevtcuf.supabase.co/functions/v1/note-results";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const yen = x => Math.abs(x).toLocaleString("ja-JP") + "円", sgn = x => (x > 0 ? "+" : x < 0 ? "−" : "") + yen(x);
+const md = d => { const [, m, x] = d.split("-").map(Number); return `${m}/${x}`; };
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "—";
+let ALL = [], SHOW = 20;
+
+function sum(a) { return {n: a.length, hit: a.filter(x => x.hit).length, buy: a.reduce((s, x) => s + x.total, 0), pay: a.reduce((s, x) => s + (x.payout || 0), 0)}; }
+function hero(done) {
+  const s = sum(done), best = Math.max(0, ...done.filter(x => x.hit).map(x => x.payout * 100 / x.unit));
+  if (!s.n) return `<div class="card hero"><b>まだ結果の出た予想がありません</b><p class="sub">締切前に登録した予想の結果が出ると、ここに回収率と収支が出ます。</p></div>`;
+  return `<div class="card hero"><div class="sub">回収率</div><div class="v">${Math.round(s.pay / s.buy * 100)}<small>%</small></div>
+    <div class="st"><div><span class="sub">的中</span><b>${s.n}レース中 ${s.hit}回</b></div><div><span class="sub">収支</span><b>${sgn(s.pay - s.buy)}</b></div>
+    <div><span class="sub">購入 → 払戻</span><b style="font-size:16px">${s.buy.toLocaleString()} → ${s.pay.toLocaleString()}円</b></div><div><span class="sub">最高配当（100円あたり）</span><b>${best ? yen(best) : "—"}</b></div></div>
+    ${s.n < 100 ? `<p class="few">まだ${s.n}レースです。100レースほどたまるまでは、回収率は偶然で大きく動きます。</p>` : ""}</div>`;
+}
+// 収支の推移：1レースごとに足していった線。指でなぞると、その時点の数字を上に出す
+let PTS = [];
+const CW = Math.min(640, document.documentElement.clientWidth) - 66;   // 画面の幅に合わせて描き、文字を縮めない
+function chart(done) {
+  if (done.length < 2) return "";
+  const a = [...done].reverse(); let c = 0;
+  PTS = a.map(x => ({x, c: c += (x.payout || 0) - x.total}));
+  const W = CW, H = 210, L = 54, R = 8, T = 12, B = 24, v = [0, ...PTS.map(p => p.c)], lo = Math.min(...v), hi = Math.max(...v);
+  const raw = (hi - lo || 1000) / 4, e = 10 ** Math.floor(Math.log10(raw)), step = [1, 2, 5, 10].map(k => k * e).find(k => k >= raw);
+  const y0 = Math.floor(lo / step) * step, y1 = Math.max(Math.ceil(hi / step) * step, y0 + step);
+  const X = i => L + (W - L - R) * i / PTS.length, Y = k => T + (H - T - B) * (y1 - k) / (y1 - y0);
+  let g = "";
+  for (let k = y0; k <= y1 + step / 2; k += step) g += `<line x1="${L}" x2="${W - R}" y1="${Y(k)}" y2="${Y(k)}" stroke="var(${Math.abs(k) < 1e-6 ? "--sub" : "--grid"})"/><text x="${L - 8}" y="${Y(k) + 4}" text-anchor="end">${Math.round(k).toLocaleString()}</text>`;
+  const line = `M${X(0)},${Y(0)}` + PTS.map((p, i) => `L${X(i + 1)},${Y(p.c)}`).join("");
+  PTS.forEach((p, i) => { p.px = X(i + 1); p.py = Y(p.c); });
+  const last = PTS[PTS.length - 1];
+  return `<h2>収支の推移</h2><div class="card"><div class="tip" id="tip"></div>
+    <svg id="ch" viewBox="0 0 ${W} ${H}" role="img" aria-label="収支の推移。いまは${sgn(last.c)}">${g}
+      <path d="${line}" fill="none" stroke="var(--acc)" stroke-width="2" stroke-linejoin="round"/>
+      <line id="cx" y1="${T}" y2="${H - B}" stroke="var(--sub)" stroke-dasharray="3 3" visibility="hidden"/>
+      <circle id="cd" r="5" fill="var(--acc)" stroke="var(--card)" stroke-width="2" cx="${last.px}" cy="${last.py}"/>
+      <text x="${L}" y="${H - 6}">${md(a[0].date)}</text><text x="${W - R}" y="${H - 6}" text-anchor="end">${md(a[a.length - 1].date)}</text></svg></div>`;
+}
+function wireChart() {
+  const s = document.getElementById("ch"); if (!s) return;
+  const tip = document.getElementById("tip"), cx = document.getElementById("cx"), cd = document.getElementById("cd");
+  const set = (p, on) => {
+    tip.innerHTML = `${md(p.x.date)} ${esc(p.x.venue)}${p.x.race}R ${p.x.hit ? "的中" : "外れ"}　通算 <b>${sgn(p.c)}</b>`;
+    cd.setAttribute("cx", p.px); cd.setAttribute("cy", p.py); cx.setAttribute("x1", p.px); cx.setAttribute("x2", p.px); cx.setAttribute("visibility", on ? "visible" : "hidden");
+  };
+  const mv = e => { const b = s.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * CW; set(PTS.reduce((a, p) => Math.abs(p.px - x) < Math.abs(a.px - x) ? p : a), true); };
+  set(PTS[PTS.length - 1], false);
+  s.addEventListener("pointermove", mv); s.addEventListener("pointerdown", mv); s.addEventListener("pointerleave", () => set(PTS[PTS.length - 1], false));
+}
+function months(done) {
+  const m = {}; for (const x of done) (m[x.date.slice(0, 7)] ??= []).push(x);
+  const rows = Object.entries(m).map(([k, a]) => { const s = sum(a); return `<tr><td>${+k.slice(0, 4)}年${+k.slice(5)}月</td><td>${s.hit}/${s.n}</td><td>${pct(s.pay, s.buy)}</td><td>${sgn(s.pay - s.buy)}</td></tr>`; }).join("");
+  return rows ? `<h2>月ごとの成績</h2><div class="card"><table><tr><th>月</th><th>的中</th><th>回収率</th><th>収支</th></tr>${rows}</table></div>` : "";
+}
+function item(x) {
+  const res = !x.closed ? "締切前" : x.hit === null ? "結果待ち" : x.hit ? `的中 ${yen(x.payout)}` : "外れ";
+  const reg = x.pre ? `<span class="pre">✓ 締切前に登録</span>（${esc(x.at.slice(5).replace("-", "/"))}）` : `後から登録（成績には数えません）`;
+  const link = /^https:\/\/note\.com\//.test(x.url || "") ? `<a class="go" href="${esc(x.url)}" target="_blank" rel="noopener">${x.closed ? "noteを読む" : "この予想をnoteで見る"} →</a>` : "";
+  return `<div class="r ${x.hit ? "hit" : ""}"><div class="t"><b>${md(x.date)} ${esc(x.venue)}${x.race}R</b><span class="res">${res}</span></div>
+    <div class="m">${x.n}点・${yen(x.total)}${x.synth ? `・合成${x.synth}倍` : ""}${x.result ? `・結果 ${esc(x.result)}` : ""}</div>
+    <div class="m">${x.closed ? "" : `締切 ${esc(x.close)}・`}${reg}</div>
+    ${x.closed ? `<div class="k">${esc((x.input || "").trim().replace(/\s+/g, "　"))}</div>` : `<div class="m">買い目は締切後に公開します</div>`}${link}</div>`;
+}
+function draw() {
+  const done = ALL.filter(x => x.pre && x.closed && x.hit !== null), sale = ALL.filter(x => !x.closed), rest = ALL.filter(x => x.closed);
+  document.getElementById("app").innerHTML = hero(done) + (sale.length ? `<h2>これからのレース</h2>${sale.map(item).join("")}` : "") + chart(done) + months(done)
+    + (rest.length ? `<h2>これまでの予想</h2>${rest.slice(0, SHOW).map(item).join("")}${rest.length > SHOW ? `<button type="button" id="more">さらに表示（残り${rest.length - SHOW}件）</button>` : ""}` : "");
+  const m = document.getElementById("more"); if (m) m.onclick = () => { SHOW += 30; draw(); };
+  wireChart();
+}
+async function load() {
+  const at = document.getElementById("at");
+  try {
+    const r = await fetch(API), d = await r.json();
+    if (!r.ok || !d.notes) throw new Error(d.error);
+    ALL = d.notes; at.textContent = `3連単・当たりも外れも全部公開　更新 ${d.at.slice(5).replace("-", "/")}`; draw();
+  } catch (e) { at.innerHTML = `成績を読み込めませんでした。<a href="" >もう一度読み込む</a>`; }
+}
+load();
+</script>
+</body>
+</html>

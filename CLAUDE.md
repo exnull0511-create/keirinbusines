@@ -51,6 +51,8 @@
 | `tools/health.py` | 見張り係。異常の Issue 化、監視の自動再起動、`health/dashboard.json` |
 | `tools/data_branch.sh` | data ブランチの checkout / push |
 | `supabase/functions/odds/index.ts` | 予想アシストの「最新オッズで取り直す」ボタン用の窓口（Supabase Edge Function。Kドリームスから今の3連単オッズを取る） |
+| `docs/note.html` | noteの公開成績（買い手が見るページ。GitHubの名前やAIの数字は載せない）。予想アシストの「noteで売る」で登録した買い目を載せ、締切前に登録した分だけを成績に数える。買い目は締切後に公開 |
+| `supabase/functions/note-results/index.ts` | 公開成績の窓口（結果待ちに当たり外れを付けてから、公開してよい分だけ返す）。記録は Supabase の `keirin.bets`（`note_at`・`note_url`） |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
 | `docs/tenkai_method.md` | 展開予想のやり方（S級）：初手→主導権の本命→位置→分かれ道→市場からずらしてよい量（2年分で確かめた数字だけ） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
