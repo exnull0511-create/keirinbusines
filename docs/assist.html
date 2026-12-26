@@ -193,6 +193,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kkv{flex-basis:100%;padding-left:26px}
 .fs{margin:6px 0 10px}.tc{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}.tch{font-size:14px}.tch b{display:inline-block;background:var(--acc);color:var(--bg);border-radius:5px;padding:0 6px;margin-right:4px}
 .tq{margin:5px 0;font-size:13px;font-weight:700}.kv{display:flex;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}.kl{flex:0 0 32px;font-weight:800;color:var(--sub)}.bkr{margin-bottom:3px}
+.ng{margin-top:4px;font-size:12.5px;line-height:1.6}.ng .ex{font-size:11px;opacity:.7;white-space:nowrap}.ng .cb{margin-left:0}
 .kcr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:4px}.kcr .cb{padding:0 6px}
 .pw{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px}.pwl{font-size:12px;font-weight:700;color:var(--sub)}.pwb{flex:1;max-width:140px;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}.pwb i{display:block;height:100%;background:#2f6fb5}
 .sp .kl{flex:0 0 auto}.sp{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12.5px;margin:4px 0}.spc{white-space:nowrap}.spc.up2{color:#c0392b;font-weight:800}.spc.dn2{color:#2f6fb5}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
@@ -1244,7 +1245,7 @@ function raceView(r) {
   // ② 選手（並び予想の順）：ひと目で作戦・仕掛け・今節（初日なら前節）の映像。タップで詳しく
   const riders = `<div class="sec2"><h3>選手<span>作戦・仕掛け・今節の映像／タップで詳しく</span></h3>` + lp.map(([l], li) => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""}</div></div>${miniPh(x)}</div>
+    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""} ${nigeBadge(A && A.power && (A.power[r.race_id] || {})[c])}</div></div>${miniPh(x)}</div>
       ${glance(x)}${meetVid(e.name, x)}</div><div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
@@ -1468,7 +1469,22 @@ function powerRow(r, c) {
   const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${nigeRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
+}
+// ラインの先頭の「逃げたとき・逃げなかったとき」の3着内（ai/power.py の nige）。逃げた＝公式記録で最終バック先頭
+// 検証では、長い目も直近5回も良い選手が次に逃げると1着が見込みの1.30倍、直近5回が悪いと1.15倍、両方悪いと0.96倍
+function nigeBadge(P) {
+  const x = P && P.nige;
+  return !x ? "" : x.rm === -1 ? `<span class="cb dn">最近、逃げが弱い</span>` : x.rm === 1 && x.bm !== -1 ? `<span class="cb up">最近の逃げが良い</span>` : "";
+}
+function nigeRow(P) {
+  const x = P.nige;
+  if (!x || (!x.b[0] && !x.o[0])) return "";
+  const sym = m => m === 1 ? "◎" : m === -1 ? "△" : "", f = a => `${a[1]}/${a[0]}<span class="ex">（見込み${Math.round(a[2])}）</span>`;
+  const r5 = x.b5[0] >= 5 ? `・直近5回 <b>${x.b5[1]}/5</b><span class="ex">（見込み${x.b5[2]}）</span>` : "";
+  const bad = nigeBadge(P);
+  return `<div class="ng"><div><b>逃げたとき${sym(x.bm)}</b> ${x.b[0] ? f(x.b) + r5 : "記録なし"}</div>
+    <div><b>逃げなかったとき${sym(x.om)}</b> ${x.o[0] ? f(x.o) : "記録なし"}</div>${bad ? `<div>${bad}</div>` : ""}<div class="ex">3着内の回数／先頭で走った数（2024年〜）${x.bm == null ? "・逃げの記録が少なく判定なし" : ""}</div></div>`;
 }
 // 番手の千切れの印（ai/assist.py の chig と pairs）。直近7日に番手で千切れた・口が開いた、この先頭との連係で千切れたことがある
 // 検証では、こういう番手は先頭が後ろから仕掛けたときに千切れやすかった（38%、ふつうは30%）。映像2.5か月分の目安

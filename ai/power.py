@@ -18,6 +18,11 @@
   - 節目：前走で落車・失格（次の走の1着は見込みの0.88〜0.90倍）、A級→S級の昇級初戦（0.75〜0.90倍）、30日以上ぶり（0.80〜0.92倍）、
     S級→A級の降級初戦（1.01〜1.06倍）、地元の開催の初日（1.04倍）。確定オッズでの検証で、点数が少ないものもある。
 
+  - 逃げたとき・逃げなかったとき（nige）：2車以上のラインの先頭として走ったレースを、公式記録の B（最終バック先頭）が付いたか
+    どうかで分け、3着内の実際と見込みを数える。2025/1〜 の検証（その日より前の記録だけで判定）では、次に逃げたときの1着は
+    長い目も直近5回も良い選手で見込みの1.30倍、長い目は良いが直近5回が下位4分の1の選手で1.15倍、両方悪い選手で0.96倍。
+    「逃げたとき」の数字なので、逃げるかどうかは別に読む必要がある。
+
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
   （普段は ai.assist の build_pairs から呼ばれる）
@@ -26,7 +31,10 @@
   "power": {race_id: {車番: {"p1", "p3"（今日のメンバーでの1着・3着内の見込み）, "rl"（土台、1500が平均）,
                            "cond"（調子。±45で↑↓、±80で↑↑↓↓）, "mark"（↑↑↑→↓↓↓）, "rl_rk"（レース内の土台の順位）,
                            "kc"（勝ち切り力の点数。記録が少ないと null）, "kw", "ke"（これまでの1着の回数と見込み）,
-                           "ev"（節目の印のリスト。例 ["落車明け", "昇級初戦", "45日ぶり", "降級初戦", "地元初日"]）}}}
+                           "ev"（節目の印のリスト。例 ["落車明け", "昇級初戦", "45日ぶり", "降級初戦", "地元初日"]）,
+                           "nige"（2車以上のラインの先頭だけ。"b"＝逃げたとき・"b5"＝そのうち直近5回・"o"＝逃げなかったとき の
+                           [回数, 3着内, 見込み]、"bm"＝長い目の逃げ、"om"＝逃げなかったとき（1 強い / 0 ふつう / -1 弱い）、
+                           "rm"＝直近5回の逃げ（1 良い / 0 ふつう / -1 弱い）。記録が少ないと印は null））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
 """
 import argparse
@@ -75,6 +83,47 @@ def kachi_add(K, LAST, r):
         k = K.setdefault(e["name"], [0, 0.0])
         k[0] += rank.get(e["car"]) == "1"
         k[1] += p1[e["car"]] / s
+
+
+def nige_add(N, r):
+    """1レース分を、ラインの先頭（2車以上）の「逃げたとき／逃げなかったとき」の記録に足す。
+    N: 選手名 → {"b": [(3着内, 見込み), ...], "o": [...]}（古い順）"""
+    es = r.get("entries") or []
+    n = len(es)
+    v = ((r.get("odds") or {}).get("3連単") or {}).get("v") or []
+    res = {y.get("car"): y for y in r.get("result") or []}
+    bcar = next((c for c, y in res.items() if "B" in (y.get("sb") or "")), None)
+    name = {e["car"]: e["name"] for e in es}
+    heads = [L[0] for L in (r.get("line") or {}).get("lines") or [] if len(L) > 1 and L[0] in name]
+    if bcar is None or not heads or n < 5 or max(name) > n or len(v) != n * (n - 1) * (n - 2):
+        return   # 最終バック先頭の記録が無い、欠車で車番が飛ぶ、オッズが無いレースは数えない
+    p3 = collections.Counter()
+    s = 0.0
+    for k, o in zip(itertools.permutations(range(1, n + 1), 3), v):
+        if o and o > 0:
+            s += 1 / o
+            for c in k:
+                p3[c] += 1 / o
+    if not s:
+        return
+    for c in heads:
+        hit = int(str((res.get(c) or {}).get("rank")) in ("1", "2", "3"))
+        N.setdefault(name[c], {"b": [], "o": []})["b" if c == bcar else "o"].append((hit, p3[c] / s))
+
+
+def nige_view(x):
+    """記録 → 画面用。長い目の印は直近5回を除いた分で付ける（検証と同じ）。基準は上位・下位2割、直近5回は上位・下位4分の1"""
+    if not x:
+        return None
+    tot = lambda a: [len(a), sum(h for h, _ in a), round(sum(p for _, p in a), 1)]
+    avg = lambda a: sum(h - p for h, p in a) / len(a)
+    mark = lambda z, hi, lo: 1 if z >= hi else -1 if z <= lo else 0
+    b, o = x["b"], x["o"]
+    ok = len(b) >= 15
+    return {"b": tot(b), "b5": tot(b[-5:]), "o": tot(o),
+            "bm": mark(avg(b[:-5]), 0.16, 0.03) if ok else None,
+            "rm": mark(avg(b[-5:]), 0.22, -0.035) if ok else None,
+            "om": mark(avg(o), 0.0, -0.12) if len(o) >= 15 else None}
 
 
 def kachi_score(k):
@@ -131,9 +180,11 @@ def ratings(data, until):
     RS = collections.defaultdict(lambda: 1500.0)
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
+    NG = {}   # 逃げたとき・逃げなかったときの記録
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
         kachi_add(KC, LAST, r)
+        nige_add(NG, r)
     for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
@@ -182,7 +233,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST
+    return RL, RS, NR, ten, KC, LAST, NG
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -228,9 +279,15 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG = ratings(data, d.isoformat())
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
+    for r in todays:
+        for L in r.get("lines") or (r.get("line") or {}).get("lines") or []:
+            e = next((e for e in r.get("entries") or [] if e["car"] == L[0]), None) if len(L) > 1 else None
+            x = nige_view(NG.get(e["name"])) if e else None
+            if x and str(e["car"]) in power.get(r["race_id"], {}):
+                power[r["race_id"]][str(e["car"])]["nige"] = x
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
     return power, tk
 
