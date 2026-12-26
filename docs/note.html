@@ -61,8 +61,9 @@ footer{margin-top:30px;font-size:12px;color:var(--sub)}
   <div id="app"></div>
   <h2>成績の付け方</h2>
   <ul class="rule">
-    <li>この成績表を始めてからnoteで販売した3連単の予想を、当たりも外れも載せています。</li>
-    <li>成績に数えるのは、<b>締切前に買い目を登録したレースだけ</b>です。登録した時刻は自動で付き、締切後は成績から外せません。</li>
+    <li>noteで販売した3連単の予想を、当たりも外れも載せています。</li>
+    <li>2026年12月26日の夜からは、<b>締切前に買い目を登録したレースだけ</b>を数えます。登録した時刻は自動で付き、締切後は成績から外せません。</li>
+    <li>それより前に販売したレースは後から登録し、「この成績表を始める前に販売」と表示しています。</li>
     <li>買い目の中身は、購入した方のために締切後に公開します。</li>
     <li>回収率は、各買い目を同じ金額で買った場合の「払戻の合計÷購入の合計」です。noteの代金は含みません。</li>
   </ul>
@@ -78,12 +79,12 @@ let ALL = [], SHOW = 20;
 
 function sum(a) { return {n: a.length, hit: a.filter(x => x.hit).length, buy: a.reduce((s, x) => s + x.total, 0), pay: a.reduce((s, x) => s + (x.payout || 0), 0)}; }
 function hero(done) {
-  const s = sum(done), best = Math.max(0, ...done.filter(x => x.hit).map(x => x.payout * 100 / x.unit));
+  const past = done.filter(x => x.kind === "past").length, s = sum(done), best = Math.max(0, ...done.filter(x => x.hit).map(x => x.payout * 100 / x.unit));
   if (!s.n) return `<div class="card hero"><b>まだ結果の出た予想がありません</b><p class="sub">締切前に登録した予想の結果が出ると、ここに回収率と収支が出ます。</p></div>`;
   return `<div class="card hero"><div class="sub">回収率</div><div class="v">${Math.round(s.pay / s.buy * 100)}<small>%</small></div>
     <div class="st"><div><span class="sub">的中</span><b>${s.n}レース中 ${s.hit}回</b></div><div><span class="sub">収支</span><b>${sgn(s.pay - s.buy)}</b></div>
     <div><span class="sub">購入 → 払戻</span><b style="font-size:16px">${s.buy.toLocaleString()} → ${s.pay.toLocaleString()}円</b></div><div><span class="sub">最高配当（100円あたり）</span><b>${best ? yen(best) : "—"}</b></div></div>
-    ${s.n < 100 ? `<p class="few">まだ${s.n}レースです。100レースほどたまるまでは、回収率は偶然で大きく動きます。</p>` : ""}</div>`;
+    ${past ? `<p class="few">うち${past}レースは、この成績表を始める前に販売した分です（後から登録）。</p>` : ""}${s.n < 100 ? `<p class="few">まだ${s.n}レースです。100レースほどたまるまでは、回収率は偶然で大きく動きます。</p>` : ""}</div>`;
 }
 // 収支の推移：1レースごとに足していった線。指でなぞると、その時点の数字を上に出す
 let PTS = [];
@@ -126,7 +127,7 @@ function months(done) {
 }
 function item(x) {
   const res = !x.closed ? "締切前" : x.hit === null ? "結果待ち" : x.hit ? `的中 ${yen(x.payout)}` : "外れ";
-  const reg = x.pre ? `<span class="pre">✓ 締切前に登録</span>（${esc(x.at.slice(5).replace("-", "/"))}）` : `後から登録（成績には数えません）`;
+  const reg = x.pre ? `<span class="pre">✓ 締切前に登録</span>（${esc(x.at.slice(5).replace("-", "/"))}）` : x.kind === "past" ? `この成績表を始める前に販売（${esc(x.at.slice(5).replace("-", "/"))}に登録）` : `締切後に登録（成績には数えません）`;
   const link = /^https:\/\/note\.com\//.test(x.url || "") ? `<a class="go" href="${esc(x.url)}" target="_blank" rel="noopener">${x.closed ? "noteを読む" : "この予想をnoteで見る"} →</a>` : "";
   return `<div class="r ${x.hit ? "hit" : ""}"><div class="t"><b>${md(x.date)} ${esc(x.venue)}${x.race}R</b><span class="res">${res}</span></div>
     <div class="m">${x.n}点・${yen(x.total)}${x.synth ? `・合成${x.synth}倍` : ""}${x.result ? `・結果 ${esc(x.result)}` : ""}</div>
@@ -134,7 +135,7 @@ function item(x) {
     ${x.closed ? `<div class="k">${esc((x.input || "").trim().replace(/\s+/g, "　"))}</div>` : `<div class="m">買い目は締切後に公開します</div>`}${link}</div>`;
 }
 function draw() {
-  const done = ALL.filter(x => x.pre && x.closed && x.hit !== null), sale = ALL.filter(x => !x.closed), rest = ALL.filter(x => x.closed);
+  const done = ALL.filter(x => x.kind !== "late" && x.closed && x.hit !== null), sale = ALL.filter(x => !x.closed), rest = ALL.filter(x => x.closed);
   document.getElementById("app").innerHTML = hero(done) + (sale.length ? `<h2>これからのレース</h2>${sale.map(item).join("")}` : "") + chart(done) + months(done)
     + (rest.length ? `<h2>これまでの予想</h2>${rest.slice(0, SHOW).map(item).join("")}${rest.length > SHOW ? `<button type="button" id="more">さらに表示（残り${rest.length - SHOW}件）</button>` : ""}` : "");
   const m = document.getElementById("more"); if (m) m.onclick = () => { SHOW += 30; draw(); };

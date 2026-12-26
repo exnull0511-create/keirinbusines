@@ -685,7 +685,7 @@ async function doRecord() {
     if (late) loadMine();   // 結果が出ていれば、すぐ当たり外れを付ける
     let st = "";
     if (pub) {
-      try { st = await rpc("keirin_set_note", {p_id: id, p_on: true, p_url: url}) === "pre" ? "　公開成績に載せました（締切前に登録）" : "　公開成績に載せました（締切後なので、成績には数えません）"; }
+      try { st = {pre: "　公開成績に載せました（締切前に登録）", past: "　公開成績に載せました（成績表を始める前の販売分として数えます）", late: "　公開成績に載せました（締切後の登録なので、成績には数えません）"}[await rpc("keirin_set_note", {p_id: id, p_on: true, p_url: url})] || ""; }
       catch (e) { st = "　公開成績には載せられませんでした。「自分の記録」からやり直せます：" + e.message.slice(0, 80); }
     }
     m.textContent = `記録しました（${sc.rows.length}点・${(unit * sc.rows.length).toLocaleString()}円）${st}`;
