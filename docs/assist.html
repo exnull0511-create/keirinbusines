@@ -193,7 +193,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kkv{flex-basis:100%;padding-left:26px}
 .fs{margin:6px 0 10px}.tc{border:1px solid var(--line);border-radius:10px;padding:8px;margin:6px 0;background:var(--card)}.tch{font-size:14px}.tch b{display:inline-block;background:var(--acc);color:var(--bg);border-radius:5px;padding:0 6px;margin-right:4px}
 .tq{margin:5px 0;font-size:13px;font-weight:700}.kv{display:flex;gap:6px;font-size:12.5px;padding:3px 0;border-top:1px dashed var(--line)}.kl{flex:0 0 32px;font-weight:800;color:var(--sub)}.bkr{margin-bottom:3px}
-.ng{margin-top:4px;font-size:12.5px;line-height:1.6}.ng .ex{font-size:11px;opacity:.7;white-space:nowrap}.ng .cb{margin-left:0}
+.cp{white-space:nowrap}.ng{margin-top:4px;font-size:12.5px;line-height:1.6}.ng .ex{font-size:11px;opacity:.7;white-space:nowrap}.ng .cb{margin-left:0}
 .kcr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;margin-top:4px}.kcr .cb{padding:0 6px}
 .pw{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:13px}.pwl{font-size:12px;font-weight:700;color:var(--sub)}.pwb{flex:1;max-width:140px;height:8px;background:var(--soft);border-radius:4px;overflow:hidden}.pwb i{display:block;height:100%;background:#2f6fb5}
 .sp .kl{flex:0 0 auto}.sp{display:flex;flex-wrap:wrap;gap:4px 8px;font-size:12.5px;margin:4px 0}.spc{white-space:nowrap}.spc.up2{color:#c0392b;font-weight:800}.spc.dn2{color:#2f6fb5}.fh{font-weight:800;font-size:13px;margin-bottom:3px;color:var(--acc)}
@@ -250,7 +250,7 @@ const GOOD = new Set(["しっかり付いた", "耐えた", "乗り越えた", "
   "最後まで踏み切った", "一気に加速した", "先頭まで届いた", "不利だった", "着順以上の内容"]);
 const BAD = new Set(["千切れた", "離れた", "位置を下げた", "飛ばされた", "失速した", "一杯", "奪われた",
   "早めに失速した", "ゴール前でタレた", "加速しなかった", "届かなかった", "恵まれた", "着順ほどの内容ではない"]);
-const SORTS = [["n", "分析数"], ["cond", "調子"], ["start", "スタートが早い"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
+const SORTS = [["n", "分析数"], ["cond", "人気以上の走り"], ["start", "スタートが早い"], ["lap", "上りが速い"], ["sen", "先行・カマシ"], ["maku", "捲り"],
   ["block", "番手ブロック"], ["tai", "横の耐久"], ["naka", "中割り"]];
 let SORTK = "n", SHOWN = 40;
 const sumv = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
@@ -266,7 +266,7 @@ function stack(o, defs, thin) {
   if (thin) return bar;
   return bar + `<div class="lg">${rows.sort((a, b) => b[1] - a[1]).map(([k, v, c]) => `<span><i class="dot" style="background:${c}"></i>${esc(k)}<b>${v}</b></span>`).join("")}</div>`;
 }
-// 調子の中身：3つの物差し（結果・上り・映像）の棒と、直近5走（人気→着順・3着内の見込み・上り順位）
+// 「人気以上に走れているか」の中身：3つの物差し（結果・上り・映像）の棒と、直近5走（人気→着順・3着内の見込み・上り順位）
 let CURFIELD = null;   // 今見ているレースの出走メンバーの平均得点（raceView が入れる）
 function formBox(x) {
   const c = x.cond;
@@ -330,7 +330,7 @@ function leadBox(x) {
 function condPill(x) {
   const m = x && x.cond && x.cond.mark;
   if (!m || m === "—") return "";
-  return `<span class="cp ${m.startsWith("↑") ? "up" : m.startsWith("↓") ? "dn" : ""}">調子 ${m}</span>`;
+  return `<span class="cp ${m.startsWith("↑") ? "up" : m.startsWith("↓") ? "dn" : ""}">人気比 ${m}</span>`;
 }
 // 数字のタイル（ラベル・値・メーター・説明）。few = 回数が少なく偶然の幅が大きい
 function tile(label, v, unit, ratio, sub, n) {
@@ -431,8 +431,8 @@ function detail(x, bare) {
   const recs = x.recent || [];
   const cw = x.cond && x.cond.mark !== "—" ? `<ul class="why">${(x.cond.why || []).map(w => `<li>${esc(w)}</li>`).join("")}</ul>` : "";
   return `<div class="kd${bare ? " bare" : ""}">
-    ${x.cond && x.cond.parts ? `<div class="sec"><h4>調子の目安 ${condPill(x)}<span>直近5走・新しい走ほど重く</span></h4>${formBox(x)}${cw}</div>`
-      : cw ? `<div class="sec"><h4>調子の目安 ${condPill(x)}</h4>${cw}</div>` : ""}
+    ${x.cond && x.cond.parts ? `<div class="sec"><h4>人気以上に走れているか ${condPill(x)}<span>直近5走</span></h4><div class="s" style="font-size:12px">強さや好調の印ではありません（検証では、↑の選手の3着内は↓の選手より少なく、市場の見込みどおり）</div>${formBox(x)}${cw}</div>`
+      : cw ? `<div class="sec"><h4>人気以上に走れているか ${condPill(x)}</h4>${cw}</div>` : ""}
     ${startBox(x)}
     ${leadBox(x)}
     <div class="sec"><h4>取った戦法<span>${x.n}走</span></h4>${stack(x.tactic, TAC)}</div>
@@ -523,11 +523,6 @@ else { loadMoves(); setInterval(loadMoves, 60000); }
 function rankBadge(r, c) {
   const x = RES[r.race_id], y = x && x.order.find(o => o.car === c);
   return y ? `<span class="rk r${y.rank <= 3 ? y.rank : "x"}">${y.rank}着</span>` : "";
-}
-function condBadge(x) {
-  const m = x && x.cond && x.cond.mark;
-  if (!m || m === "—") return "";
-  return `<span class="cb ${m.startsWith("↑") ? "up" : m.startsWith("↓") ? "dn" : "fl"}">${m}</span>`;
 }
 function brief(x) {
   if (!x) return '<div class="s">カルテなし（直近の分析記録がない）</div>';
@@ -1064,7 +1059,7 @@ function flowHtml(r, lp, ent) {
     const nb = x.recent ? x.recent.filter(q => q.nobi).length : 0, ng = x.recent ? x.recent.filter(q => q.nobi === "伸びた" || q.nobi === "鋭く伸びた").length : 0;
     if (nb) it.push(`直線伸びた${ng}/${nb}`);
     if (x.blocked && x.blocked.over) it.push(`乗り越え${x.blocked.over}`);
-    return `<div class="kk"><span class="no">${c}</span><b>${nm(c)}</b> ${condBadge(x)}<span class="kkv s">${it.join("・") || "映像の記録なし"}</span></div>`;
+    return `<div class="kk"><span class="no">${c}</span><b>${nm(c)}</b> ${roleBadge(r, c)}<span class="kkv s">${it.join("・") || "映像の記録なし"}</span></div>`;
   }).join("");
   return `<div class="sec2"><h3>展開を考える<span>並び→突っ張るか→最終バックの隊列</span></h3>
     <div class="fs"><div class="fh">前受けの${nm(lines[0][0])}は突っ張る？　<span class="${tsu >= 0.5 ? "warn" : tsu !== null && tsu <= 0.25 ? "dnv" : ""}">${tsuTxt}</span></div><div class="s">${tsuSrc}</div></div>
@@ -1245,9 +1240,9 @@ function raceView(r) {
   // ② 選手（並び予想の順）：ひと目で作戦・仕掛け・今節（初日なら前節）の映像。タップで詳しく
   const riders = `<div class="sec2"><h3>選手<span>作戦・仕掛け・今節の映像／タップで詳しく</span></h3>` + lp.map(([l], li) => `<div class="ln"><div class="lt">${l.length > 1 ? "ライン " + l.join("-") : "単騎"}</div>` + l.map(c => {
     const e = ent[c] || {}, x = D[e.name];
-    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""} ${nigeBadge(A && A.power && (A.power[r.race_id] || {})[c])}</div></div>${miniPh(x)}</div>
+    return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""} ${roleBadge(r, c)}</div></div>${miniPh(x)}</div>
       ${glance(x)}${meetVid(e.name, x)}</div><div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
-      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${condRow(x)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
   return resultHtml(r, ent) + nar + shudoHtml(r, ent) + tenkaiMap(r, ent, lp) + riders +
@@ -1462,20 +1457,36 @@ function lineWin(r, ent) {
   return `<div class="lw">${rows.map(([l, p]) => `<div class="lwr"><span class="lwl">${l.map(c => `<span class="no">${c}</span>`).join("")}</span><span class="lwb"><i style="width:${Math.round(p * 100)}%"></i></span><b>${Math.round(p * 100)}%</b></div>`).join("")}
     <div class="s">ラインから1着が出る見込み。下の展開をタップすると、その展開の目が出ます</div></div>`;
 }
-// 今日の戦力：土台の力（長い期間）×調子（直近）×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
+// 今日の戦力：土台の力（長い期間）×直近の着順×競走得点から、今日のメンバーでの3着内・1着の見込み（ai/power.py）
 function powerRow(r, c) {
   const P = A && A.power && A.power[r.race_id] && A.power[r.race_id][c];
   if (!P) return "";
-  const n = r.entries.length, cls = P.mark.startsWith("↑") ? "up" : P.mark.startsWith("↓") ? "dn" : "fl";
+  const n = r.entries.length;
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人　調子 <span class="cb ${cls}" style="padding:0 6px">${P.mark}</span></div>${kachiRow(P)}${nigeRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人</div>${kachiRow(P)}${nigeRow(P)}${agariRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
 }
 // ラインの先頭の「逃げたとき・逃げなかったとき」の3着内（ai/power.py の nige）。逃げた＝公式記録で最終バック先頭
 // 検証では、長い目も直近5回も良い選手が次に逃げると1着が見込みの1.30倍、直近5回が悪いと1.15倍、両方悪いと0.96倍
 function nigeBadge(P) {
   const x = P && P.nige;
-  return !x ? "" : x.rm === -1 ? `<span class="cb dn">最近、逃げが弱い</span>` : x.rm === 1 && x.bm !== -1 ? `<span class="cb up">最近の逃げが良い</span>` : "";
+  return !x || !x.rm ? "" : x.rm === -1 ? `<span class="cb dn">最近、逃げが弱い</span>` : `<span class="cb up">最近の逃げが良い</span>`;
+}
+// 番手・3番手の上り（同じ位置で走った直近5回が、レースの平均より何秒速いか）。検証では、遅い番手の1着は見込みの0.88倍、3番手は0.69倍
+function agariBadge(P) {
+  const x = P && P.agari;
+  return !x || !x.m ? "" : x.m === -1 ? `<span class="cb dn">上り 遅い</span>` : `<span class="cb up">上り 速い</span>`;
+}
+// 役割ごとの調子の印（選手名の横）：先頭＝逃げの出来、番手・3番手＝上りの速さ、単騎＝なし
+function roleBadge(r, c) {
+  const P = A && A.power && (A.power[r.race_id] || {})[c];
+  return nigeBadge(P) + agariBadge(P);
+}
+function agariRow(P) {
+  const x = P.agari;
+  if (!x) return "";
+  return `<div class="ng"><div><b>上り${x.m === 1 ? "◎" : x.m === -1 ? "△" : ""}</b> レースの平均より ${x.v >= 0 ? "+" : "−"}${Math.abs(x.v).toFixed(2)}秒 ${agariBadge(P)}</div>
+    <div class="ex">同じ位置で走った直近5回の平均（＋が速い）${x.m === -1 ? "・1着は割引" : ""}</div></div>`;
 }
 function nigeRow(P) {
   const x = P.nige;
@@ -1515,13 +1526,6 @@ function kachiRow(P) {
   const ev = (P.ev || []).map(e => `<span class="cb ${good[e] ? "up" : "dn"}">${esc(e)}</span>`).join("");
   const kc = t ? `<span class="cb ${t[0]}">勝ち切り ${t[1]}</span><span class="s">1着${P.kw}回／見込み${P.ke}回</span>` : `<span class="s">勝ち切り：記録が少なく判定なし</span>`;
   return `<div class="kcr">${kc}${ev}</div>`;
-}
-// 調子の1行表示（印・点数・いちばん大きい理由）
-function condRow(x) {
-  const c = x && x.cond;
-  if (!c || !c.mark || c.mark === "—") return `<div class="cr s">映像・上りの評価：記録が少なく判定なし</div>`;
-  const cls = c.mark.startsWith("↑") ? "up" : c.mark.startsWith("↓") ? "dn" : "fl";
-  return `<div class="cr"><span class="cb ${cls}">映像・上り ${c.mark}</span><span class="s">${esc((c.why || [])[0] || "")}</span></div>`;
 }
 // 画面は1分ごと（オッズの動き・結果の更新）に描き直すので、入力中の買い目・開いた欄・開いた選手のカルテを残す
 function saveUI(el, rid) {

@@ -22,6 +22,12 @@
     どうかで分け、3着内の実際と見込みを数える。2025/1〜 の検証（その日より前の記録だけで判定）では、次に逃げたときの1着は
     長い目も直近5回も良い選手で見込みの1.30倍、長い目は良いが直近5回が下位4分の1の選手で1.15倍、両方悪い選手で0.96倍。
     「逃げたとき」の数字なので、逃げるかどうかは別に読む必要がある。
+  - 役割ごとの調子の印（2026-12-26〜。それまでの「調子」の矢印は、3着内も1着もほぼ市場の見込みどおりだったので画面から外した）。
+    2025/1〜 の検証（その日より前の記録だけ・確定オッズ）での、下位2割／真ん中／上位2割の1着（市場の見込みを1とする）：
+      先頭 … 逃げた直近5回の3着内が、見込みよりどれだけ多いか（nige の "rm"）      1.00 ／ 1.04 ／ 1.11
+      番手 … 番手で走った直近5回の上りが、そのレースの平均より何秒速いか（"agari"） 0.88 ／ 0.95 ／ 1.01
+      3番手 … 3番手で走った直近5回の上り（同じ計算）                               0.69 ／ 0.80 ／ 1.03
+    単騎は S級で差が無かったので印を付けない。上りの印は「普段より速いか」ではなく「いつも速いか」（地力に近い）。
 
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
@@ -34,7 +40,9 @@
                            "ev"（節目の印のリスト。例 ["落車明け", "昇級初戦", "45日ぶり", "降級初戦", "地元初日"]）,
                            "nige"（2車以上のラインの先頭だけ。"b"＝逃げたとき・"b5"＝そのうち直近5回・"o"＝逃げなかったとき の
                            [回数, 3着内, 見込み]、"bm"＝長い目の逃げ、"om"＝逃げなかったとき（1 強い / 0 ふつう / -1 弱い）、
-                           "rm"＝直近5回の逃げ（1 良い / 0 ふつう / -1 弱い）。記録が少ないと印は null））}}}
+                           "rm"＝直近5回の逃げ（1 良い / 0 ふつう / -1 弱い）。記録が少ないと印は null）,
+                           "agari"（番手・3番手だけ。"v"＝同じ位置で走った直近5回の上りがレースの平均より何秒速いか、
+                           "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
 """
 import argparse
@@ -112,7 +120,7 @@ def nige_add(N, r):
 
 
 def nige_view(x):
-    """記録 → 画面用。長い目の印は直近5回を除いた分で付ける（検証と同じ）。基準は上位・下位2割、直近5回は上位・下位4分の1"""
+    """記録 → 画面用。長い目の印は直近5回を除いた分で付ける（検証と同じ）。基準はどれも上位・下位2割"""
     if not x:
         return None
     tot = lambda a: [len(a), sum(h for h, _ in a), round(sum(p for _, p in a), 1)]
@@ -122,8 +130,36 @@ def nige_view(x):
     ok = len(b) >= 15
     return {"b": tot(b), "b5": tot(b[-5:]), "o": tot(o),
             "bm": mark(avg(b[:-5]), 0.16, 0.03) if ok else None,
-            "rm": mark(avg(b[-5:]), 0.22, -0.035) if ok else None,
+            "rm": mark(avg(b[-5:]), 0.26, -0.07) if len(b) >= 5 else None,
             "om": mark(avg(o), 0.0, -0.12) if len(o) >= 15 else None}
+
+
+AGARI = {"番手": (0.18, -0.01), "3番手": (0.19, -0.03)}   # 上りの印の基準（速い, 遅い）。それぞれの位置の上位・下位2割
+
+
+def agari_add(G, r):
+    """1レース分の上り（最後の半周）を、選手名 → [(位置, レースの平均より何秒速いか), ...]（古い順）に足す"""
+    lap = {y.get("car"): y["last_lap"] for y in r.get("result") or [] if isinstance(y.get("last_lap"), (int, float)) and 8 < y["last_lap"] < 16}
+    if len(lap) < 5:
+        return
+    mean = sum(lap.values()) / len(lap)
+    role = {c: "単騎" if len(L) == 1 else ("先頭", "番手", "3番手")[min(j, 2)]
+            for L in (r.get("line") or {}).get("lines") or [] for j, c in enumerate(L)}
+    for e in r.get("entries") or []:
+        if e["car"] in lap:   # 1走だけの大きなずれ（落車のあおりなど）に引っ張られないよう ±1.5秒で打ち切る
+            G.setdefault(e["name"], []).append((role.get(e["car"], "単騎"), max(-1.5, min(1.5, mean - lap[e["car"]]))))
+
+
+def agari_view(x, role):
+    """今日の位置（番手・3番手）と同じ位置で走った、直近の上り5回の平均と印。記録が少なければ None"""
+    if not x or role not in AGARI or len(x) < 8:
+        return None
+    a = [v for ro, v in x[-18:] if ro == role][-5:]
+    if len(a) < 5:
+        return None
+    v = sum(a) / 5
+    hi, lo = AGARI[role]
+    return {"v": round(v, 2), "m": 1 if v >= hi else -1 if v <= lo else 0}
 
 
 def kachi_score(k):
@@ -180,11 +216,12 @@ def ratings(data, until):
     RS = collections.defaultdict(lambda: 1500.0)
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
-    NG = {}   # 逃げたとき・逃げなかったときの記録
+    NG, AG = {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
         kachi_add(KC, LAST, r)
         nige_add(NG, r)
+        agari_add(AG, r)
     for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
@@ -233,7 +270,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST, NG
+    return RL, RS, NR, ten, KC, LAST, NG, AG
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -279,15 +316,21 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG, AG = ratings(data, d.isoformat())
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
     for r in todays:
         for L in r.get("lines") or (r.get("line") or {}).get("lines") or []:
             e = next((e for e in r.get("entries") or [] if e["car"] == L[0]), None) if len(L) > 1 else None
             x = nige_view(NG.get(e["name"])) if e else None
-            if x and str(e["car"]) in power.get(r["race_id"], {}):
-                power[r["race_id"]][str(e["car"])]["nige"] = x
+            pw = power.get(r["race_id"], {})
+            if x and str(e["car"]) in pw:
+                pw[str(e["car"])]["nige"] = x
+            for j, c in enumerate(L[1:]):
+                e = next((e for e in r.get("entries") or [] if e["car"] == c), None)
+                y = agari_view(AG.get(e["name"]), "番手" if j == 0 else "3番手") if e else None
+                if y and str(c) in pw:
+                    pw[str(c)]["agari"] = y
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
     return power, tk
 
