@@ -1,0 +1,47 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://keirin.kdreams.jp/toride/racedetail/2320261225010107/",
+  "status": 200,
+  "file": "000_url0.html",
+  "bytes": 237247,
+  "words": {
+   "インタビュー": 1,
+   "並び予想": 1,
+   "並び": 4,
+   "コメント": 3,
+   "ライン": 1,
+   "comment": 16
+  }
+ },
+ {
+  "tag": "url1",
+  "url": "https://keirin.kdreams.jp/toride/racedetail/2320261225010108/",
+  "status": 200,
+  "file": "001_url1.html",
+  "bytes": 237950,
+  "words": {
+   "インタビュー": 1,
+   "並び予想": 1,
+   "並び": 4,
+   "コメント": 3,
+   "ライン": 1,
+   "comment": 16
+  }
+ },
+ {
+  "tag": "url2",
+  "url": "https://keirin.kdreams.jp/toride/racedetail/2320261225010110/",
+  "status": 200,
+  "file": "002_url2.html",
+  "bytes": 235131,
+  "words": {
+   "インタビュー": 1,
+   "並び予想": 1,
+   "並び": 4,
+   "コメント": 3,
+   "ライン": 1,
+   "comment": 8
+  }
+ }
+]
