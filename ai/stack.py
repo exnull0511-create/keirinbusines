@@ -15,6 +15,13 @@
   - 別の記録（2026-12-22 から）：単騎×勝ち切り力の上位2割（ai/power.py の点数 0.71 以上。前日までの記録で計算）。
       その選手を1着にした目を、全目・穴目（30〜300倍）・均等払戻で記録。過去（確定オッズ）は半年ごとに回収82〜111%、
       1着は見込みの1.07〜1.15倍。ただし多くの切り方から選んだ結果なので、良く出すぎている可能性がある。
+  - 別の記録（2026-12-27 から）：叩く線の折り返し（kind "tataki"）。「市場の想定が崩れる条件から穴を探す」形。
+      3車・2車・2車のレースで、1番人気の1-2着の組が3車ラインの先頭と番手、そのラインが前受しそう（ライン合計のSが最多）、
+      その先頭の「前受の突っ張り率」（ai/power.py の mae_rate。前日までの記録、前受5回以上）が55%未満、
+      残り2つのうち先頭のBが多い方（5回以上）＝叩きに来る線、もう一方の線の折り返しの方が売れている、のすべてを満たすとき、
+      叩く線の「先頭→番手→全」の5点を記録。55%以上のレースも比較用に記録する（"mp" で分ける）。
+      過去（2024-01〜2026-12・確定オッズ・870レース）は的中20（見込み14.2）、均等払戻138%（偶然の幅70〜226%）。ただし300倍以下の目だけ
+      だと78%（同37〜128%）で、良さは300倍超の目から来ていた。いくつも試した中で一番良い形なので、良く出すぎている。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -26,6 +33,8 @@
      {"race_id", "date", "venue", "cls"（S/A/C）, "line"（[先頭, 番手]）, "share"（この展開の見込み）, "share0"（10分前ごろ）,
       "fav"（1番人気の目の倍率）, "B", "C"（True/False/None）, "D", "at"（使ったオッズの時刻）, "min"（締切何分前）,
       "all": {"pts", "ret"}, "ana": {"pts", "ret"}（点数と払戻（円）。100円×点数が投資）, "dutch"（均等払戻で100円買ったときの払戻（円））, "win"（結果の1-2-3着）, "hit"（この展開で決まったか）}
+     叩く線の記録は "kind": "tataki" で、"line"（叩く線の [先頭, 番手]）, "fav_line"（想定の線）, "mp"（想定の線の先頭の突っ張り率）,
+       "share"（この折り返しの見込み）, "nob"（想定の線の先頭が主導権を取れなかったか）ほかは同じ形
      単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
   paper_stack/summary.json
      {"updated_at", "from", "to", "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
@@ -43,6 +52,7 @@ BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富�
 SHARE_MIN = 0.35
 LO, HI = 30, 300
 KC_TOP2 = 0.71   # 勝ち切り力の上位2割の目安（ai/power.py と同じ）
+MAE_MAX = 0.55   # 前受の突っ張り率がこれ未満なら「前受でも主導権を取れないことが多い」とみなす
 JST = timezone(timedelta(hours=9))
 RULES = {"A 土台": "", "A+B 333バンク": "B", "A+C 映像で自力": "C", "A+D 締切前に抜けていない": "D",
          "A+B+D": "BD", "A+C+D": "CD", "A+B+C": "BC", "A+B+C+D": "BCD"}
@@ -182,9 +192,9 @@ def race_row(r, f, hist):
 
 
 def kachi_snapshots(data, days):
-    """days の各日について、その日の朝（前日まで）の勝ち切り力 {日付: {選手名: 点数}}"""
-    from ai.power import kachi_add, kachi_score
-    K, LAST, snap = {}, {}, {}
+    """days の各日について、その日の朝（前日まで）の勝ち切り力と前受の突っ張り率 {日付: ({選手名: 点数}, {選手名: 割合})}"""
+    from ai.power import kachi_add, kachi_score, mae_add, mae_rate
+    K, LAST, MF, snap = {}, {}, {}, {}
     want = sorted(days)
     files = sorted((Path(data) / "races").glob("*/*.jsonl.gz"))
     fi = 0
@@ -197,8 +207,9 @@ def kachi_snapshots(data, days):
                     continue
                 if "ガールズ" not in (r.get("race_type") or "") and r.get("result"):
                     kachi_add(K, LAST, r)
+                    mae_add(MF, r)
             fi += 1
-        snap[d] = {nm: kachi_score(k) for nm, k in K.items()}
+        snap[d] = ({nm: kachi_score(k) for nm, k in K.items()}, {nm: mae_rate(a) for nm, a in MF.items()})
     return snap
 
 
@@ -241,6 +252,56 @@ def solo_rows(r, f, kc):
     return out
 
 
+def tataki_row(r, f, mae):
+    """叩く線の折り返し（先頭の説明を参照）。条件に合わなければ None"""
+    ent = {x["car"]: x for x in r.get("entries") or []}
+    n = len(ent)
+    lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
+    if n != 7 or sorted(map(len, lines)) != [2, 2, 3] or sorted(c for l in lines for c in l) != list(range(1, 8)):
+        return None
+    perms = list(itertools.permutations(range(1, n + 1), 3))
+    _, t = snapshot(f, len(perms))
+    if not t:
+        return None
+    inv = [1 / o if o and o > 0 else 0 for o in t["v"]]
+    s = sum(inv)
+    if not s:
+        return None
+    pr = collections.Counter()
+    for (a, b, _), x in zip(perms, inv):
+        pr[(a, b)] += x / s
+    top = pr.most_common(1)[0][0]
+    X = next(l for l in lines if len(l) == 3)
+    S = lambda l: sum(ent[c].get("S") or 0 for c in l)
+    B = lambda l: ent[l[0]].get("B") or 0
+    fold = lambda l: pr[(l[0], l[1])] + pr[(l[1], l[0])]
+    Y, Z = sorted([l for l in lines if l is not X], key=B)   # Z＝叩きに来る線（先頭のBが多い方）
+    mp = mae.get(ent[X[0]]["name"])
+    if set(top) != set(X[:2]) or S(X) < max(S(Y), S(Z)) or mp is None or B(Y) == B(Z) or B(Z) < 5 or fold(Y) <= fold(Z):
+        return None
+    a, b = Z
+    res = sorted([y for y in r["result"] if str(y.get("rank", "")).isdigit()], key=lambda y: int(y["rank"]))
+    win = "-".join(str(y["car"]) for y in res[:3]) if len(res) >= 3 else None
+    pay = 0
+    for p in r.get("refund") or []:
+        if p.get("bet") == "3連単" and win and str(p.get("combo")).replace("=", "-") == win:
+            pay = int(p.get("payout") or 0)
+    allc = [(f"{x}-{y}-{z}", o) for (x, y, z), o in zip(perms, t["v"]) if (x, y) == (a, b) and o and o > 0]
+    if not allc:
+        return None
+    ana = [(c, o) for c, o in allc if LO <= o < HI]
+    ret = lambda cs: pay if win and any(c == win for c, _ in cs) else 0
+    iv = {c: 1 / o for c, o in allc}
+    bc = [y.get("car") for y in r["result"] if "B" in (y.get("sb") or "")]
+    rt = r.get("race_type") or ""
+    return {"kind": "tataki", "race_id": r["race_id"], "date": r["date"], "venue": r.get("venue"),
+            "cls": "S" if "S級" in rt else "C" if "チャレンジ" in rt else "A", "line": [a, b], "fav_line": X, "mp": mp,
+            "share": round(pr[(a, b)], 4), "nob": (bc[0] != X[0]) if len(bc) == 1 else None, "at": t.get("at"), "min": t.get("min_to_close"),
+            "all": {"pts": len(allc), "ret": ret(allc)}, "ana": {"pts": len(ana), "ret": ret(ana)},
+            "dutch": round(pay * iv[win] / sum(iv.values()), 1) if win in iv and pay else 0,
+            "win": win, "hit": bool(win and win.split("-")[:2] == [str(a), str(b)])}
+
+
 def summarize(rows):
     out = {}
     lb = [x for x in rows if x.get("kind", "LB") == "LB"]
@@ -248,6 +309,9 @@ def summarize(rows):
     sets = [(nm, [x for x in lb if all(x.get(k) is True for k in need)]) for nm, need in RULES.items()]
     sets += [("単騎×勝ち切り上位2割", solo), ("単騎×勝ち切り上位2割（S級）", [x for x in solo if x["cls"] == "S"]),
              ("単騎×勝ち切り上位2割（A級・チャレンジ）", [x for x in solo if x["cls"] != "S"])]
+    ta = [x for x in rows if x.get("kind") == "tataki"]
+    sets += [("叩く線の折り返し（突っ張り率55%未満）", [x for x in ta if x["mp"] < MAE_MAX]),
+             ("叩く線の折り返し（突っ張り率55%以上・比較用）", [x for x in ta if x["mp"] >= MAE_MAX])]
     for nm, rs in sets:
         s = {"races": len(rs), "hit": sum(x["hit"] for x in rs), "exp": round(sum(x["share"] for x in rs), 2)}
         s["ratio"] = round(s["hit"] / s["exp"], 3) if s["exp"] else None
@@ -293,9 +357,15 @@ def main(argv=None):
             if x:
                 rows.append(x)
             try:
-                rows += solo_rows(r, f, kcs.get(d, {}))
+                rows += solo_rows(r, f, kcs[d][0])
             except Exception as e:
                 print(f"! 単騎の判定に失敗 {f.name} {e}", flush=True)
+            try:
+                x = tataki_row(r, f, kcs[d][1])
+                if x:
+                    rows.append(x)
+            except Exception as e:
+                print(f"! 叩く線の判定に失敗 {f.name} {e}", flush=True)
         if rows:
             (outdir / f"{d}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
         allrows += rows

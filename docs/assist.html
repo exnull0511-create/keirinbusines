@@ -90,7 +90,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .upv{color:var(--warn);font-weight:800}.dnv{color:#3f6fb5;font-weight:700}.pr{font-size:12px;color:var(--sub);margin-top:2px}
 .h2h{font-size:12px;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--bg)}
 .cb{display:inline-block;font-size:12px;font-weight:800;border-radius:5px;padding:0 6px;margin-left:2px;color:#fff}
-.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.cb.nb{background:#8a5a14}
+.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
@@ -1267,7 +1267,7 @@ function raceView(r) {
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
-  return resultHtml(r, ent) + nar + shudoHtml(r, ent) + tenkaiMap(r, ent, lp) + riders +
+  return resultHtml(r, ent) + nar + kuzureHtml(r, ent) + shudoHtml(r, ent) + tenkaiMap(r, ent, lp) + riders +
     `<details class="sec2 odd"><summary><h3>オッズ・市場の展開・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${marketTenkai(r, ent)}${betPanel(r)}</details>`;
 }
 // ひと目：主な作戦（映像の全期間）と、仕掛けるタイミング・位置
@@ -1462,7 +1462,7 @@ function raceViewA(r, ent, lp, nar, sp, stop, tac) {
       <div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
       <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${meetHtml(e.name, null)}${h2hHtml(r, c, ent)}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
-  return resultHtml(r, ent) + nar +
+  return resultHtml(r, ent) + nar + kuzureHtml(r, ent) +
     `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +
     leadSec + riders +
     `<details class="sec2 odd"><summary><h3>オッズの動き・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${betPanel(r)}</details>`;
@@ -1486,7 +1486,7 @@ function powerRow(r, c) {
   const n = r.entries.length;
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人</div>${kachiRow(P)}${nigeRow(P)}${agariRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人</div>${kachiRow(P)}${maeRow(P)}${nigeRow(P)}${agariRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
 }
 // ラインの先頭の「逃げたとき・逃げなかったとき」の3着内（ai/power.py の nige）。逃げた＝公式記録で最終バック先頭
 // 検証では、長い目も直近5回も良い選手が次に逃げると1着が見込みの1.30倍、直近5回が悪いと1.15倍、両方悪いと0.96倍
@@ -1503,6 +1503,53 @@ function agariBadge(P) {
 function roleBadge(r, c) {
   const P = A && A.power && (A.power[r.race_id] || {})[c];
   return nigeBadge(P) + agariBadge(P);
+}
+// ラインの先頭の「前受の突っ張り率」（ai/power.py の mae）：前受（公式記録のS）したとき、そのまま主導権（最終バック先頭）を取った割合
+// 検証（その日より前の記録だけ）：次に前受したとき主導権を取れなかったのは、35%以下の選手で63%、35〜45%で50%、75%超で15%
+const maeBadge = P => { const x = P && P.mae; return !x || x.p == null ? "" : x.p < 0.45 ? `<span class="cb dn">前受でも突っ張らない</span>` : x.p >= 0.75 ? `<span class="cb up">前受なら突っ張る</span>` : ""; };
+function maeRow(P) {
+  const x = P.mae;
+  if (!x) return "";
+  return `<div class="ng"><div><b>前受で突っ張り</b> ${x.b}/${x.n}${x.r[0] >= 5 ? `・直近5回 <b>${x.r[1]}/5</b>` : ""} ${maeBadge(P)}</div>
+    <div class="ex">前受から主導権を取った回数／前受した回数${x.p == null ? "・5回未満で判定なし" : ""}</div></div>`;
+}
+// 市場の想定が崩れるか：1番人気の1-2着の組が「前受しそうなラインの先頭と番手」のとき、その先頭が主導権を取れない見込みを出す。
+// 3車・2車・2車で突っ張り率55%未満なら、叩きに来る線の折り返しも出す（条件は ai/stack.py の tataki_row と同じ。記録中で推奨ではない）
+const KUZ = [[0.35, 65], [0.45, 51], [0.55, 42], [0.65, 32], [0.75, 24], [9, 16]];   // 突っ張り率 → 主導権を取れなかった割合（2024〜2026、想定の線が前受しそうな2.5万レース）
+const KUZ322 = [[0.35, 70], [0.45, 59], [0.55, 48], [0.65, 37], [0.75, 27], [9, 18]];   // 3車・2車・2車だけ（約1.1万レース）
+function kuzureHtml(r, ent) {
+  const o = curOdds(r), n = r.n || r.entries.length, lines = (r.lines || []).filter(l => l && l.length);
+  if (!o || !lines.length || lines.flat().length !== n || !(A && A.power)) return "";
+  const v = o.v, inv = v.map(x => x > 0 ? 1 / x : 0), S = inv.reduce((a, b) => a + b, 0), pr = {}, od = {}; let i = 0;
+  if (!S) return "";
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) {
+    if (a === b || b === c || a === c) continue;
+    pr[a + "-" + b] = (pr[a + "-" + b] || 0) + inv[i] / S; od[`${a}-${b}-${c}`] = v[i++];
+  }
+  const top = Object.keys(pr).reduce((a, b) => pr[a] >= pr[b] ? a : b), [ta, tb] = top.split("-").map(Number);
+  const X = lines.find(l => l.length >= 2 && l.slice(0, 2).includes(ta) && l.slice(0, 2).includes(tb));
+  const sumS = l => l.reduce((a, c) => a + ((ent[c] || {}).S || 0), 0), hB = l => (ent[l[0]] || {}).B || 0;
+  if (!X || lines.some(l => sumS(l) > sumS(X))) return "";
+  const m = ((A.power[r.race_id] || {})[X[0]] || {}).mae;
+  if (!m || m.p == null) return "";
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = l => l.map(c => `<span class="no">${c}</span>`).join("");
+  const is322 = n === 7 && lines.map(l => l.length).sort().join() === "2,2,3" && X.length === 3;
+  const k = (is322 ? KUZ322 : KUZ).find(([u]) => m.p <= u)[1], lv = k >= 50 ? ["dn", "崩れやすい"] : k >= 40 ? ["fl", "やや崩れやすい"] : k <= 25 ? ["up", "想定どおりになりやすい"] : null;
+  let hole = "";
+  if (is322 && m.p < 0.55) {
+    const [Y, Z] = lines.filter(l => l !== X).sort((a, b) => hB(a) - hB(b)), f = l => pr[l[0] + "-" + l[1]] + pr[l[1] + "-" + l[0]];
+    if (hB(Z) >= 5 && hB(Z) > hB(Y) && f(Y) > f(Z)) {
+      const ks = Object.keys(od).filter(c => c.startsWith(`${Z[0]}-${Z[1]}-`) && od[c] > 0);
+      hole = `<div class="kzh"><b>記録中の穴の形</b>：叩きに来る ${no(Z)} の先頭→番手　<b>${Z[0]}-${Z[1]}-全</b>（市場の見込み ${(pr[Z[0] + "-" + Z[1]] * 100).toFixed(1)}%）
+        <div class="fmc">${ks.map(c => `<span class="fc"><b>${c}</b><small>${od[c] >= 100 ? Math.round(od[c]) : od[c]}倍</small></span>`).join("")}</div>
+        <div class="s">次に売れているのは、叩かない方の ${no(Y)}。過去870レースで当たり20回（見込み14回）、回収138%。ただし偶然の幅は70〜226%で、<b>300倍以下の目だけだと78%</b>（良さは300倍超の目から）。推奨ではなく、締切前オッズで記録して確かめている途中。</div></div>`;
+    }
+  }
+  return `<div class="sec2"><h3>市場の想定が崩れるか<span>${esc(o.src)}のオッズ</span></h3><div class="mkt">
+    <div>市場の想定：${no(X)} が前受して <b>${nm(X[0])}</b> が主導権、<b>${top}</b> から売れている</div>
+    <div style="margin-top:4px"><b>${nm(X[0])}</b> が前受で突っ張った回数 <b>${m.b}/${m.n}</b>${m.r[0] >= 5 ? `・直近5回 <b>${m.r[1]}/5</b>` : ""}</div>
+    <div style="margin-top:4px">主導権を取れない見込み <b>約${k}%</b> ${lv ? `<span class="cb ${lv[0]}">${lv[1]}</span>` : ""}</div>${hole}
+    <div class="s" style="margin-top:4px">見込み＝突っ張り率が同じくらいの選手の過去の実績（${is322 ? "3車・2車・2車の約1.1万" : "約2.5万"}レース）。相手の強さは入れていない。取れなかったときは、市場の見込みと比べて番手→先頭の決着が半分以下、別ラインどうしが約1.6倍になる。ただし崩れそうなレースで別ラインを広く買うだけでは回収85〜90%前後。</div></div></div>`;
 }
 function agariRow(P) {
   const x = P.agari;

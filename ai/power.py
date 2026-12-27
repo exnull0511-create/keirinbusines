@@ -29,6 +29,12 @@
       3番手 … 3番手で走った直近5回の上り（同じ計算）                               0.69 ／ 0.80 ／ 1.03
     単騎は S級で差が無かったので印を付けない。上りの印は「普段より速いか」ではなく「いつも速いか」（地力に近い）。
 
+  - 前受の突っ張り率（mae）：2車以上のラインの先頭として、自分のラインが前受（公式記録のSが付いた）したレースのうち、
+    そのまま主導権（公式記録のB＝最終バック先頭）を取った割合。2024/1〜2026/12 の検証（その日より前の記録だけ・前受5回以上）で、
+    次に前受したときに主導権を取れなかった割合は、35%以下の選手で63%、35〜45%で50%、55〜65%で30%、75%超で15%（前半・後半とも同じ）。
+    主導権を取れなかったときは、市場の想定（番手→先頭など）が崩れて別ラインの目が増える。ただし、この割合だけで別ラインを
+    広く買っても回収は85〜90%前後（オッズにかなり織り込まれている）。引いてから巻き返して主導権を取った場合も「取った」に数える。
+
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
   （普段は ai.assist の build_pairs から呼ばれる）
@@ -41,6 +47,8 @@
                            "nige"（2車以上のラインの先頭だけ。"b"＝逃げたとき・"b5"＝そのうち直近5回・"o"＝逃げなかったとき の
                            [回数, 3着内, 見込み]、"bm"＝長い目の逃げ、"om"＝逃げなかったとき（1 強い / 0 ふつう / -1 弱い）、
                            "rm"＝直近5回の逃げ（1 良い / 0 ふつう / -1 弱い）。記録が少ないと印は null）,
+                           "mae"（2車以上のラインの先頭だけ。前受したときの "n"＝回数, "b"＝主導権を取った回数, "r"＝直近5回の [回数, 取った回数],
+                           "p"＝回数が少ない人を平均に寄せた割合。5回に満たないと p は null）,
                            "agari"（番手・3番手だけ。"v"＝同じ位置で走った直近5回の上りがレースの平均より何秒速いか、
                            "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
@@ -134,6 +142,23 @@ def nige_view(x):
             "om": mark(avg(o), 0.0, -0.12) if len(o) >= 15 else None}
 
 
+def mae_add(F, r):
+    """1レース分を、前受したラインの先頭（2車以上）が主導権を取ったかの記録に足す。F: 選手名 → [1か0, ...]（古い順）"""
+    s = [y.get("car") for y in r.get("result") or [] if "S" in (y.get("sb") or "")]
+    b = [y.get("car") for y in r.get("result") or [] if "B" in (y.get("sb") or "")]
+    if len(s) != 1 or len(b) != 1:
+        return
+    L = next((l for l in (r.get("line") or {}).get("lines") or [] if s[0] in l), None)
+    e = next((e for e in r.get("entries") or [] if L and e["car"] == L[0]), None) if L and len(L) > 1 else None
+    if e:
+        F.setdefault(e["name"], []).append(int(b[0] == L[0]))
+
+
+def mae_rate(a):
+    """前受の突っ張り率。回数が少ない人は全体の平均（55%）に寄せる。5回未満は None"""
+    return round((sum(a) + 5.5) / (len(a) + 10), 3) if a and len(a) >= 5 else None
+
+
 AGARI = {"番手": (0.18, -0.01), "3番手": (0.19, -0.03)}   # 上りの印の基準（速い, 遅い）。それぞれの位置の上位・下位2割
 
 
@@ -216,12 +241,13 @@ def ratings(data, until):
     RS = collections.defaultdict(lambda: 1500.0)
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
-    NG, AG = {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録
+    NG, AG, MF = {}, {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録、前受したときに主導権を取ったかの記録
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
         kachi_add(KC, LAST, r)
         nige_add(NG, r)
         agari_add(AG, r)
+        mae_add(MF, r)
     for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
@@ -270,7 +296,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST, NG, AG
+    return RL, RS, NR, ten, KC, LAST, NG, AG, MF
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -316,7 +342,7 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG, AG = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG, AG, MF = ratings(data, d.isoformat())
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
     for r in todays:
@@ -326,6 +352,9 @@ def build(data, d, todays):
             pw = power.get(r["race_id"], {})
             if x and str(e["car"]) in pw:
                 pw[str(e["car"])]["nige"] = x
+            m = MF.get(e["name"]) if e else None
+            if m and str(e["car"]) in pw:
+                pw[str(e["car"])]["mae"] = {"n": len(m), "b": sum(m), "r": [len(m[-5:]), sum(m[-5:])], "p": mae_rate(m)}
             for j, c in enumerate(L[1:]):
                 e = next((e for e in r.get("entries") or [] if e["car"] == c), None)
                 y = agari_view(AG.get(e["name"]), "番手" if j == 0 else "3番手") if e else None
