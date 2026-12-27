@@ -1348,8 +1348,7 @@ function tenkaiMap(r, ent, lp) {
   const L2 = lines.filter(l => l.length >= 2);
   if (!L2.length) return "";
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = c => `<span class="no">${c}</span>`;
-  const SH = A.races && A.races[r.race_id] && A.races[r.race_id].shudo, pT = {};
-  if (SH) SH.lines.forEach(x => { pT[x.car] = x.p; });
+  const {isNew: newP, p: pT} = leadP(r);
   const chig = (A.races && A.races[r.race_id] && A.races[r.race_id].chig) || {};
   const RX = RES[r.race_id], wo = RX && RX.order && RX.order.length >= 3 ? RX.order.slice(0, 3).map(y => y.car).join("-") : null;
   const nT = TW.n || {}, pCh = (nT["千"] || 0) / Math.max((nT["付"] || 0) + (nT["千"] || 0), 1);
@@ -1385,7 +1384,7 @@ function tenkaiMap(r, ent, lp) {
     <div class="s">確率＝市場の3連単オッズ（${esc(o.src)}）に、その形のときに各位置（主導権のラインの先頭・番手・3番手、ほかのラインの先頭・番手、単騎）が何着に来たかの倍率を掛けたもの。
     倍率は映像のS級${(nT["付"] || 0) + (nT["千"] || 0)}レース（番手が千切れた・口が開いたのは${nT["千"] || 0}レース）から。
     <b>形が正しく読めたときだけ市場より当たる</b>（9〜10月で数えて11〜12月で確かめた：当たり具合 市場4.19→4.04）。平均的な見込みで混ぜるだけでは市場より少し悪いので、どの形になるかは自分で読む。
-    主導権の見込みは目安（公式記録のBの割合）。千切れの目安は全体の平均。</div></div></div>`;
+    主導権の見込みは目安（${newP ? "相手や並びも入れた計算" : "公式記録のBの割合"}）。千切れの目安は全体の平均。</div></div></div>`;
 }
 function tmFill(rid, id) {
   const x = (TMAP[rid] || [])[id], el = document.getElementById("bt");
@@ -1410,18 +1409,28 @@ function mapCover(r, combos) {
     res.sort((a, b) => b[1] - a[1]).map(([l, h]) => `${l} <b>${(h * 100).toFixed(1)}%</b>`).join("、") +
     `<br><span class="s">当たる見込みが低い形が、この買い目の「抜け」。そこに読みの自信が無いなら、それでよい。</span>`;
 }
-// 主導権の見込み：誰が取るか（公式記録のBの割合）と、どの位置から取りに行くか（映像のS級：ラインの本数×作戦）、位置ごとに勝った人
+// レースの「主導権を取る見込み」{先頭の車番: 見込み}。条件込みの計算（ai/lead.py の lp）が全部の先頭にあればそれを使い、無い日は公式記録のBの割合（ai/assist.py の shudo）
+function leadP(r) {
+  const X = A && A.races && A.races[r.race_id] && A.races[r.race_id].shudo, PW = (A && A.power && A.power[r.race_id]) || {};
+  if (!X) return {isNew: false, p: {}};
+  const isNew = X.lines.length > 1 && X.lines.every(x => (PW[x.car] || {}).lp != null);
+  return {isNew, p: Object.fromEntries(X.lines.map(x => [x.car, isNew ? PW[x.car].lp : x.p]))};
+}
+// 主導権の見込み：誰が取るか（leadP）と、どの位置から取りに行くか（映像のS級：ラインの本数×作戦）、位置ごとに勝った人
 function shudoHtml(r, ent) {
   const X = A && A.races && A.races[r.race_id] && A.races[r.race_id].shudo, ST = A && A.shudo_stats;
   if (!X || !ST || !isS(r)) return "";   // 位置の割合は S級の映像から作った数字なので S級だけ
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   const LB = ["打鐘前（長い距離）", "打鐘", "ホーム以降（短い距離）"], COL = ["#d0573a", "#e0a03a", "#2f7fc1"];
   // 主導権の本命＝出走表のB（直近の主導権）が一番多い先頭。Bの合計の6割以上なら支配的（S級2024〜2026で1着は市場の見込みの1.13倍、五分なら1.09倍、その番手は0.96〜0.97倍）
+  // 条件込みの見込みがある日は、一番高い先頭が本命。60%以上なら支配的、45%未満なら混戦（S級・7車、2025〜2026の約9,900レースで測り直し）
+  const {isNew, p: LP} = leadP(r), XL = X.lines.map(x => ({...x, p: LP[x.car]})).sort((a, b) => b.p - a.p);
   const bs = X.lines.map(x => (ent[x.car] || {}).B || 0), bt = bs.reduce((a, b) => a + b, 0), bm = Math.max(...bs);
-  const hon = bt >= 3 && bs.filter(v => v === bm).length === 1 ? X.lines[bs.indexOf(bm)].car : null, dom = hon && bm / bt >= 0.6;
-  const rows = X.lines.map(x => `<span><span class="no">${x.car}</span>${nm(x.car)}<span class="s"> ${esc(x.tac)} B${(ent[x.car] || {}).B || 0}</span>${x.car === hon ? `<span class="jz" style="background:#dcefe3;color:#1d6b3d">主導権の本命${dom ? "（支配的）" : ""}</span>` : ""}${x.tac === "自在" ? '<span class="jz">自在の先頭</span>' : ""}</span>
+  const honB = bt >= 3 && bs.filter(v => v === bm).length === 1 ? X.lines[bs.indexOf(bm)].car : null,
+    hon = isNew ? (XL[0].p >= 0.45 ? XL[0].car : null) : honB, dom = hon && (isNew ? XL[0].p >= 0.6 : bm / bt >= 0.6);
+  const rows = XL.map(x => `<span><span class="no">${x.car}</span>${nm(x.car)}<span class="s"> ${esc(x.tac)} B${(ent[x.car] || {}).B || 0}</span>${x.car === hon ? `<span class="jz" style="background:#dcefe3;color:#1d6b3d">主導権の本命${dom ? "（支配的）" : ""}</span>` : ""}${x.tac === "自在" ? '<span class="jz">自在の先頭</span>' : ""}</span>
     <span class="pbar"><i style="width:${Math.round(x.p * 100)}%"></i></span><span class="v">${Math.round(x.p * 100)}%</span>`).join("");
-  const t = X.t, top = t.indexOf(Math.max(...t));
+  const sp = XL.reduce((a, x) => a + x.p, 0) || 1, t = isNew ? [0, 1, 2].map(i => XL.reduce((a, x) => a + x.p * x.t[i], 0) / sp) : X.t, top = t.indexOf(Math.max(...t));
   const bar = `<div class="shb">${t.map((v, i) => `<i style="width:${Math.max(v * 100, 4)}%;background:${COL[i]}">${Math.round(v * 100)}%</i>`).join("")}</div>
     <div class="s">${LB.map((k, i) => `<span style="color:${COL[i]}">■</span>${k}`).join("　")}</div>`;
   const pc = (a, n) => n ? Math.round(a / n * 100) + "%" : "－";
@@ -1429,8 +1438,11 @@ function shudoHtml(r, ent) {
     [0, 1, 2].map(i => { const b = ST.by[String(i)] || [0, 0, 0, 0]; return `<tr class="${i === top ? "on" : ""}"><td>${LB[i]}</td><td>${pc(b[1], b[0])}</td><td>${pc(b[2], b[0])}</td><td>${pc(b[3], b[0])}</td></tr>`; }).join("") + `</table>`;
   const n = [0, 1, 2].reduce((a, i) => a + ((ST.by[String(i)] || [0])[0]), 0);
   return `<div class="sec2"><h3>主導権の見込み<span>誰が・どの位置から</span></h3><div class="shd">${rows}</div>${bar}${tab}
-    <div class="s">誰が取るか＝2025年以降に最終バックを先頭で通過（B）した割合。位置＝映像のS級${n}レースで、ラインの本数と作戦が同じときに主導権を取りに行った位置の割合。選手ごとの過去の位置は当たらなかったので使っていない。
-    打鐘前から長く踏むと番手、ホーム以降なら先頭が勝ちやすい。ただし市場はそれ以上に番手を買っている：<b>主導権の本命の先頭は1着が市場の見込みの1.13倍（支配的）・1.09倍（五分）、その番手は0.96〜0.97倍、自在の先頭は0.93倍</b>（S級 2024〜2026、前半・後半とも同じ向き。確定オッズでの比較）。位置は展開の筋を作るのに使い、番手を市場より上げる根拠にはしない。</div></div>`;
+    ${isNew && !hon ? `<div class="s"><b>主導権の本命ははっきりしない</b>（一番高い先頭でも45%未満。過去に取ったのは約4割）</div>` : ""}
+    <div class="s">${isNew ? "誰が取るか＝前受しそうか、相手の強さ、ラインの長さ、作戦、普段の逃げやすさから計算（上の「市場の想定が崩れるか」と同じ数字。単騎は入れていない）" : "誰が取るか＝2025年以降に最終バックを先頭で通過（B）した割合（この日は条件込みの見込みが無い）"}。位置＝映像のS級${n}レースで、ラインの本数と作戦が同じときに主導権を取りに行った位置の割合。選手ごとの過去の位置は当たらなかったので使っていない。
+    打鐘前から長く踏むと番手、ホーム以降なら先頭が勝ちやすい。ただし市場はそれ以上に番手を買っている：${isNew
+      ? "<b>本命の先頭は1着が市場の見込みの1.09倍（支配的＝60%以上）・1.10倍（45〜60%）、その番手は0.95〜0.97倍、自在の先頭は0.95倍</b>（S級・7車 2025〜2026。確定オッズでの比較。控除率を超えるほどの差ではない）"
+      : "<b>主導権の本命の先頭は1着が市場の見込みの1.13倍（支配的）・1.09倍（五分）、その番手は0.96〜0.97倍、自在の先頭は0.93倍</b>（S級 2024〜2026、前半・後半とも同じ向き。確定オッズでの比較）"}。位置は展開の筋を作るのに使い、番手を市場より上げる根拠にはしない。</div></div>`;
 }
 function raceViewA(r, ent, lp, nar, sp, stop, tac) {
   const LD = (A && A.lead) || {};
@@ -1584,7 +1596,7 @@ function anaHtml(r, ent, o, lines, X, top, lead, pr, od) {
     <div style="margin-top:6px"><b>主導権を取る見込み</b></div><div class="shd">${bars}</div>
     ${m ? `<div class="s" style="margin-top:4px">${nm(x1)}が前受で突っ張った回数 ${m.b}/${m.n}${m.r[0] >= 5 ? `・直近5回 ${m.r[1]}/5` : ""}</div>` : ""}
     ${open ? `<div class="kzh"><b>崩れたときの穴の形</b>：${no(Z[0])} が主導権${form(Z)}</div>` : ""}${others}
-    <details class="kzd"><summary>数字の見方</summary><div class="s">主導権＝最終バックを先頭で通過（公式記録のB）。前受しそうか、相手の強さ、ラインの長さ、作戦、選手の普段の逃げやすさから計算。一番高い先頭が当たるのは約64%（S級 約60%）。単騎の逃げは入れていないので、読みで足す。S級の画面の下にある「主導権の見込み」はBの割合だけの数字なので、ここと合わないことがある。<br>
+    <details class="kzd"><summary>数字の見方</summary><div class="s">主導権＝最終バックを先頭で通過（公式記録のB）。前受しそうか、相手の強さ、ラインの長さ、作戦、選手の普段の逃げやすさから計算。一番高い先頭が当たるのは約64%（S級 約60%）。単騎の逃げは入れていないので、読みで足す。<br>
       穴の形は推奨ではなく記録中。${ck === "C" ? `チャレンジでは3着に想定の先頭を置く形は回収${roi}%（的中${hit}回、偶然の幅${lo}〜${hi}%）と悪いので、軸にしていない。` : `${cn}で別線の見込みが45%以上のとき、軸の2点は過去の回収${roi}%（的中${hit}回、偶然の幅${lo}〜${hi}%）。多くの形から選んだので良く出すぎている。`}薄い色の目は10〜300倍の外で、数字に入っていない。</div></details></div></div>`;
 }
 function agariRow(P) {
