@@ -1,0 +1,39 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://www.toride-keirin.com/",
+  "status": 200,
+  "file": "000_url0.html",
+  "bytes": 43251,
+  "words": {}
+ },
+ {
+  "tag": "url1",
+  "url": "https://www.toride-keirin.jp/",
+  "error": "HTTPSConnectionPool(host='www.toride-keirin.jp', port=443): Max retries exceeded with url: / (Caused by NameResolutionError(\"HTTPSConnection(host='www.toride-keirin.jp', port=443): Failed to resolve 'www.toride-keirin.jp' ([Errno -2] Name or service not known)\"))"
+ },
+ {
+  "tag": "url2",
+  "url": "https://www.shonanbank.com/",
+  "status": 200,
+  "file": "002_url2.html",
+  "bytes": 306276,
+  "words": {
+   "前検日": 2,
+   "インタビュー": 19,
+   "並び": 1,
+   "前検": 2,
+   "コメント": 9,
+   "ライン": 6,
+   "comment": 58
+  }
+ },
+ {
+  "tag": "url3",
+  "url": "https://keirin.jp/pc/link",
+  "status": 200,
+  "file": "003_url3.html",
+  "bytes": 870,
+  "words": {}
+ }
+]
