@@ -27,6 +27,8 @@ jobs:
       - run: pip install -r ai/requirements.txt
       - run: bash tools/data_branch.sh checkout
       - run: python -m ai.train --data data
+      - name: 主導権の見込み（条件込み）の学習。失敗しても上のモデルは保存する
+        run: python -m ai.lead train --data data || true
       - run: |
           cd data && git checkout -- state 2>/dev/null || true; cd ..
           bash tools/data_branch.sh push "model"

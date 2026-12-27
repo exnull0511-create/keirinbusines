@@ -49,6 +49,7 @@
                            "rm"＝直近5回の逃げ（1 良い / 0 ふつう / -1 弱い）。記録が少ないと印は null）,
                            "mae"（2車以上のラインの先頭だけ。前受したときの "n"＝回数, "b"＝主導権を取った回数, "r"＝直近5回の [回数, 取った回数],
                            "p"＝回数が少ない人を平均に寄せた割合。5回に満たないと p は null）,
+                           "lp"（2車以上のラインの先頭だけ。主導権を取る見込み。計算は ai/lead.py。モデルが無い日は付かない）,
                            "agari"（番手・3番手だけ。"v"＝同じ位置で走った直近5回の上りがレースの平均より何秒速いか、
                            "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
@@ -60,6 +61,8 @@ import itertools
 import json
 from datetime import date as Date
 from pathlib import Path
+
+from . import lead
 
 KL, KS = 6.0, 32.0                      # 土台と今の強さの動く速さ
 W_RL, W_COND, W_SC = 1.651, 0.792, 10.615   # 1着の見込みの重み（100点あたり。得点は100点あたり）
@@ -241,6 +244,7 @@ def ratings(data, until):
     RS = collections.defaultdict(lambda: 1500.0)
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
+    LH = lead.new_hist()   # 主導権の見込み（ai/lead.py）に使う、先頭で走った回数と主導権を取った回数
     NG, AG, MF = {}, {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録、前受したときに主導権を取ったかの記録
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
@@ -248,6 +252,7 @@ def ratings(data, until):
         nige_add(NG, r)
         agari_add(AG, r)
         mae_add(MF, r)
+        lead.hist_add(LH, r)
     for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
@@ -296,7 +301,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST, NG, AG, MF
+    return RL, RS, NR, ten, KC, LAST, NG, AG, MF, LH
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -342,7 +347,12 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG, AG, MF = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH = ratings(data, d.isoformat())
+    try:   # 主導権の見込み。モデルが無い・その日より後の結果で学習したモデルしか無いときは付けない
+        LM = lead.load(data, d)
+    except Exception as e:
+        print(f"! 主導権の見込みのモデルを読めない {e}", flush=True)
+        LM = None
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
     for r in todays:
@@ -360,6 +370,13 @@ def build(data, d, todays):
                 y = agari_view(AG.get(e["name"]), "番手" if j == 0 else "3番手") if e else None
                 if y and str(c) in pw:
                     pw[str(c)]["agari"] = y
+        if LM is not None and "ガールズ" not in (r.get("race_type") or "") and r.get("entries"):
+            try:
+                for c, p in lead.predict(LM, r, LH).items():
+                    if str(c) in power.get(r["race_id"], {}):
+                        power[r["race_id"]][str(c)]["lp"] = p
+            except Exception as e:   # 1レースの失敗で全体を止めない
+                print(f"! 主導権の見込みに失敗 {r['race_id']} {e}", flush=True)
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
     return power, tk
 

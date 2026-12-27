@@ -22,6 +22,11 @@
       叩く線の「先頭→番手→全」の5点を記録。55%以上のレースも比較用に記録する（"mp" で分ける）。
       過去（2024-01〜2026-12・確定オッズ・870レース）は的中20（見込み14.2）、均等払戻138%（偶然の幅70〜226%）。ただし300倍以下の目だけ
       だと78%（同37〜128%）で、良さは300倍超の目から来ていた。いくつも試した中で一番良い形なので、良く出すぎている。
+  - 別の記録（2026-12-28 から）：崩れたときの穴の形（kind "ori"）。7車で、1番人気の1-2着の組が同じラインの先頭と番手（想定の線）、
+      2車以上の別線が1〜2本のとき、主導権の見込み（ai/lead.py。朝に assist/日付.json へ付けた "lp"）が一番高い別線の
+      「先頭⇔番手の折り返し → 3着に想定の先頭」の2点を記録（10〜300倍の目だけ）。折り返しの3着全部は "ana" に入れる。
+      45%以上を本番、45%未満は比較用。過去（2025-01〜2026-12・確定オッズ・45%以上）の均等払戻は S級105%（偶然の幅82〜125%）、
+      A級103%（同86〜120%）、チャレンジ66%（同43〜88%）。多くの形から一番良いものを選んだので、良く出すぎている。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -33,6 +38,8 @@
      {"race_id", "date", "venue", "cls"（S/A/C）, "line"（[先頭, 番手]）, "share"（この展開の見込み）, "share0"（10分前ごろ）,
       "fav"（1番人気の目の倍率）, "B", "C"（True/False/None）, "D", "at"（使ったオッズの時刻）, "min"（締切何分前）,
       "all": {"pts", "ret"}, "ana": {"pts", "ret"}（点数と払戻（円）。100円×点数が投資）, "dutch"（均等払戻で100円買ったときの払戻（円））, "win"（結果の1-2-3着）, "hit"（この展開で決まったか）}
+     崩れの穴の記録は "kind": "ori" で、"line"（別線の [先頭, 番手]）, "fav_line"（想定の線）, "lp"・"lpx"（別線・想定の線の主導権の見込み）,
+     "led"（その別線が主導権を取ったか）, "all"＝折り返し→想定の先頭の2点, "ana"＝折り返しの3着全部, "dutch"・"dutch_fold"（それぞれの均等払戻）
      叩く線の記録は "kind": "tataki" で、"line"（叩く線の [先頭, 番手]）, "fav_line"（想定の線）, "mp"（想定の線の先頭の突っ張り率）,
        "share"（この折り返しの見込み）, "nob"（想定の線の先頭が主導権を取れなかったか）ほかは同じ形
      単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
@@ -302,6 +309,55 @@ def tataki_row(r, f, mae):
             "win": win, "hit": bool(win and win.split("-")[:2] == [str(a), str(b)])}
 
 
+ORI_MIN = 0.45   # 別線の主導権の見込みがこれ以上なら、画面でも「穴の形」を開いて見せる
+
+
+def ori_row(r, f, power):
+    """崩れたときの穴の形（先頭の説明を参照）。power はその日の朝に作った assist/日付.json の power[race_id]"""
+    n = len(r.get("entries") or [])
+    lines = [l for l in ((r.get("line") or {}).get("lines") or []) if l]
+    if n != 7 or sorted(c for l in lines for c in l) != list(range(1, 8)):
+        return None
+    lp = lambda l: (power.get(str(l[0])) or {}).get("lp")
+    perms = list(itertools.permutations(range(1, 8), 3))
+    _, t = snapshot(f, len(perms))
+    if not t:
+        return None
+    inv = [1 / o if o and o > 0 else 0 for o in t["v"]]
+    s = sum(inv)
+    if not s:
+        return None
+    pr = collections.Counter()
+    for (a, b, _), x in zip(perms, inv):
+        pr[(a, b)] += x / s
+    top = set(pr.most_common(1)[0][0])
+    X = next((l for l in lines if len(l) > 1 and top == set(l[:2])), None)
+    riv = [l for l in lines if l is not X and len(l) > 1]
+    if not X or not 1 <= len(riv) <= 2 or any(lp(l) is None for l in riv + [X]):
+        return None
+    Z = max(riv, key=lp)
+    a, b, x1 = Z[0], Z[1], X[0]
+    res = sorted([y for y in r["result"] if str(y.get("rank", "")).isdigit()], key=lambda y: int(y["rank"]))
+    win = "-".join(str(y["car"]) for y in res[:3]) if len(res) >= 3 else None
+    pay = 0
+    for p in r.get("refund") or []:
+        if p.get("bet") == "3連単" and win and str(p.get("combo")).replace("=", "-") == win:
+            pay = int(p.get("payout") or 0)
+    fold = {f"{x}-{y}-{z}": o for (x, y, z), o in zip(perms, t["v"]) if {x, y} == {a, b} and o and 10 <= o <= 300}
+    main = {c: o for c, o in fold.items() if c.endswith(f"-{x1}")}
+    if not main:
+        return None
+    dutch = lambda m: round(pay / m[win] / sum(1 / o for o in m.values()), 1) if win in m and pay else 0
+    bc = [y.get("car") for y in r["result"] if "B" in (y.get("sb") or "")]
+    rt = r.get("race_type") or ""
+    return {"kind": "ori", "race_id": r["race_id"], "date": r["date"], "venue": r.get("venue"),
+            "cls": "C" if "チャレンジ" in rt else "A" if "A級" in rt else "S", "line": [a, b], "fav_line": X, "lp": lp(Z), "lpx": lp(X),
+            "led": (bc[0] == a) if len(bc) == 1 else None, "share": round(sum(1 / o for o in main.values()) / s, 4),
+            "at": t.get("at"), "min": t.get("min_to_close"),
+            "all": {"pts": len(main), "ret": pay if win in main else 0}, "ana": {"pts": len(fold), "ret": pay if win in fold else 0},
+            "dutch": dutch(main), "dutch_fold": dutch(fold), "win": win, "hit": win in main}
+
+
 def summarize(rows):
     out = {}
     lb = [x for x in rows if x.get("kind", "LB") == "LB"]
@@ -312,6 +368,10 @@ def summarize(rows):
     ta = [x for x in rows if x.get("kind") == "tataki"]
     sets += [("叩く線の折り返し（突っ張り率55%未満）", [x for x in ta if x["mp"] < MAE_MAX]),
              ("叩く線の折り返し（突っ張り率55%以上・比較用）", [x for x in ta if x["mp"] >= MAE_MAX])]
+    ori = [x for x in rows if x.get("kind") == "ori"]
+    sets += [("崩れの穴 折り返し→想定の先頭（S・A級、別線の主導権45%以上）", [x for x in ori if x["cls"] != "C" and x["lp"] >= ORI_MIN]),
+             ("崩れの穴（チャレンジ、45%以上・比較用）", [x for x in ori if x["cls"] == "C" and x["lp"] >= ORI_MIN]),
+             ("崩れの穴（全級、45%未満・比較用）", [x for x in ori if x["lp"] < ORI_MIN])]
     for nm, rs in sets:
         s = {"races": len(rs), "hit": sum(x["hit"] for x in rs), "exp": round(sum(x["share"] for x in rs), 2)}
         s["ratio"] = round(s["hit"] / s["exp"], 3) if s["exp"] else None
@@ -321,6 +381,11 @@ def summarize(rows):
             s[k] = {"pts": pts, "ret": rt, "roi": round(100 * rt / (pts * 100), 1) if pts else None,
                     "hits": sum(1 for x in rs if x[k]["ret"])}
         s["dutch"] = {"roi": round(sum(x.get("dutch", 0) for x in rs) / len(rs), 1) if rs else None}
+        if rs and rs[0].get("kind") == "ori":   # 別線が実際に主導権を取った割合と、そのときの折り返し全部（3着は残り全員）の均等払戻
+            led = [x for x in rs if x["led"] is not None]
+            s["led"] = round(sum(x["led"] for x in led) / len(led), 3) if led else None
+            s["lp"] = round(sum(x["lp"] for x in rs) / len(rs), 3)
+            s["dutch_fold"] = round(sum(x["dutch_fold"] for x in rs) / len(rs), 1)
         mon = collections.defaultdict(list)
         for x in rs:
             mon[x["date"][:7]].append(x)
@@ -345,6 +410,10 @@ def main(argv=None):
     allrows = []
     for d in days:
         rows = []
+        try:   # その日の朝に付けた主導権の見込み（後から付け直さない）
+            power = json.loads((a.data / "assist" / f"{d}.json").read_text(encoding="utf-8")).get("power") or {}
+        except (OSError, ValueError):
+            power = {}
         for f in sorted((a.data / "odds_ts" / d).glob("*.jsonl.gz")):
             r = races.get(f.name[:-9])
             if not r:
@@ -366,6 +435,12 @@ def main(argv=None):
                     rows.append(x)
             except Exception as e:
                 print(f"! 叩く線の判定に失敗 {f.name} {e}", flush=True)
+            try:
+                x = ori_row(r, f, power.get(r["race_id"]) or {})
+                if x:
+                    rows.append(x)
+            except Exception as e:
+                print(f"! 崩れの穴の判定に失敗 {f.name} {e}", flush=True)
         if rows:
             (outdir / f"{d}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
         allrows += rows

@@ -90,7 +90,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .upv{color:var(--warn);font-weight:800}.dnv{color:#3f6fb5;font-weight:700}.pr{font-size:12px;color:var(--sub);margin-top:2px}
 .h2h{font-size:12px;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--bg)}
 .cb{display:inline-block;font-size:12px;font-weight:800;border-radius:5px;padding:0 6px;margin-left:2px;color:#fff}
-.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
+.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzd{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:6px}.kzd summary{cursor:pointer;font-size:12.5px;font-weight:700}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
@@ -1513,7 +1513,7 @@ function maeRow(P) {
   return `<div class="ng"><div><b>前受で突っ張り</b> ${x.b}/${x.n}${x.r[0] >= 5 ? `・直近5回 <b>${x.r[1]}/5</b>` : ""} ${maeBadge(P)}</div>
     <div class="ex">前受から主導権を取った回数／前受した回数${x.p == null ? "・5回未満で判定なし" : ""}</div></div>`;
 }
-// 市場の想定が崩れるか：1番人気の1-2着の組が「前受しそうなラインの先頭と番手」のとき、その先頭が主導権を取れない見込みを出す。
+// 市場の想定が崩れるか（主導権の見込み lp が無い日の表示。ある日は anaHtml）：1番人気の1-2着の組が「前受しそうなラインの先頭と番手」のとき、その先頭が主導権を取れない見込みを出す。
 // 3車・2車・2車で突っ張り率55%未満なら、叩きに来る線の折り返しも出す（条件は ai/stack.py の tataki_row と同じ。記録中で推奨ではない）
 const KUZ = [[0.35, 65], [0.45, 51], [0.55, 42], [0.65, 32], [0.75, 24], [9, 16]];   // 突っ張り率 → 主導権を取れなかった割合（2024〜2026、想定の線が前受しそうな2.5万レース）
 const KUZ322 = [[0.35, 70], [0.45, 59], [0.55, 48], [0.65, 37], [0.75, 27], [9, 18]];   // 3車・2車・2車だけ（約1.1万レース）
@@ -1529,7 +1529,10 @@ function kuzureHtml(r, ent) {
   const top = Object.keys(pr).reduce((a, b) => pr[a] >= pr[b] ? a : b), [ta, tb] = top.split("-").map(Number);
   const X = lines.find(l => l.length >= 2 && l.slice(0, 2).includes(ta) && l.slice(0, 2).includes(tb));
   const sumS = l => l.reduce((a, c) => a + ((ent[c] || {}).S || 0), 0), hB = l => (ent[l[0]] || {}).B || 0;
-  if (!X || lines.some(l => sumS(l) > sumS(X))) return "";
+  if (!X) return "";
+  const lead = lines.filter(l => l.length > 1).map(l => [l, ((A.power[r.race_id] || {})[l[0]] || {}).lp]);
+  if (lead.length > 1 && lead.every(([, p]) => p != null)) return anaHtml(r, ent, o, lines, X, top, lead, pr, od);
+  if (lines.some(l => sumS(l) > sumS(X))) return "";   // 主導権の見込み（条件込み）が無い日は、これまでどおり突っ張り率だけで出す
   const m = ((A.power[r.race_id] || {})[X[0]] || {}).mae;
   if (!m || m.p == null) return "";
   const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = l => l.map(c => `<span class="no">${c}</span>`).join("");
@@ -1550,6 +1553,39 @@ function kuzureHtml(r, ent) {
     <div style="margin-top:4px"><b>${nm(X[0])}</b> が前受で突っ張った回数 <b>${m.b}/${m.n}</b>${m.r[0] >= 5 ? `・直近5回 <b>${m.r[1]}/5</b>` : ""}</div>
     <div style="margin-top:4px">主導権を取れない見込み <b>約${k}%</b> ${lv ? `<span class="cb ${lv[0]}">${lv[1]}</span>` : ""}</div>${hole}
     <div class="s" style="margin-top:4px">見込み＝突っ張り率が同じくらいの選手の過去の実績（${is322 ? "3車・2車・2車の約1.1万" : "約2.5万"}レース）。相手の強さは入れていない。取れなかったときは、市場の見込みと比べて番手→先頭の決着が半分以下、別ラインどうしが約1.6倍になる。ただし崩れそうなレースで別ラインを広く買うだけでは回収85〜90%前後。</div></div></div>`;
+}
+// 崩れたときの穴の形：条件込みの主導権の見込み（ai/lead.py の lp）で一番高い別線が主導権を取ったら、という買い目の形
+// 数字は 2025-01〜2026-12 の7車33,421レース（確定オッズ10〜300倍の目を均等払戻、見込みは半年ごとにそれより前だけで学習）
+const ANA_BAND = [[0.30, 184, 46, 39], [0.45, 153, 45, 51], [0.60, 137, 38, 63], [9, 118, 33, 79]];   // 別線の見込み → 折り返しの回収（読みが当たり・外れ）と、トントンに必要な当たり率
+const ANA_CLS = { S: ["S級", 105, 82, 125, 85], A: ["A級", 103, 86, 120, 162], C: ["チャレンジ", 66, 43, 88, 30] };   // 45%以上で「折り返し→3着に想定の先頭」の回収・偶然の幅・的中
+function anaHtml(r, ent, o, lines, X, top, lead, pr, od) {
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = l => l.map(c => `<span class="no">${c}</span>`).join("");
+  const n = r.n || r.entries.length, rt = r.race_type || "", ck = rt.includes("チャレンジ") ? "C" : rt.includes("A級") ? "A" : "S", [cn, roi, lo, hi, hit] = ANA_CLS[ck];
+  const x1 = X[0], x2 = X[1], px = lead.find(([l]) => l === X)[1], riv = lead.filter(([l]) => l !== X).sort((a, b) => b[1] - a[1]);
+  const bars = [...lead].sort((a, b) => b[1] - a[1]).map(([l, p]) => `<span>${no(l)} ${nm(l[0])}${l === X ? ' <span class="s">市場の想定</span>' : ""}</span>
+    <span class="pbar"><i style="width:${Math.round(p * 100)}%"></i></span><span class="v">${Math.round(p * 100)}%</span>`).join("");
+  const RX = RES[r.race_id], wo = RX && RX.order && RX.order.length >= 3 ? RX.order.slice(0, 3).map(y => y.car).join("-") : null;
+  const fc = k => { const v = od[k]; return v > 0 ? `<span class="fc${k === wo ? " win" : ""}"${v < 10 || v > 300 ? ' style="opacity:.4"' : ""}><b>${k}</b><small>${v >= 100 ? Math.round(v) : v}倍</small></span>` : ""; };
+  const form = ([z, p]) => {
+    const [a, b] = z, th = lines.flat().filter(c => c !== a && c !== b), B = ANA_BAND.find(([u]) => p < u), two = t => t.flatMap(c => [`${a}-${b}-${c}`, `${b}-${a}-${c}`]);
+    const main = two([x1]), rest = two(th.filter(c => c !== x1)), all = [...main, ...rest].filter(k => od[k] >= 10 && od[k] <= 300), g = all.reduce((t, k) => t + 1 / od[k], 0);
+    const row = (h, ks) => `<div style="margin-top:6px"><b>${h}</b><div class="fmc">${ks.map(fc).join("")}</div></div>`;
+    return `${ck === "C" ? row("折り返し（1・2着）", [...rest, ...main]) : row(`軸：折り返し→3着に${x1}`, main) + row("折り返しの残り", rest)}
+      ${row("押さえ：想定の先頭が残る", [`${x1}-${a}-${b}`, `${x1}-${b}-${a}`])}
+      <div style="margin-top:6px"><b>外す：${x2}の1着</b> <span class="s">この流れでは市場の見込みの約半分しか来ない</span></div>
+      <div style="margin-top:6px">折り返し全部（${all.length}点${g ? `・合成${(1 / g).toFixed(1)}倍` : ""}）は、${no(z)}が主導権という読みが<b>${B[3]}%以上</b>当たるならプラス。AIの見込みは <b>${Math.round(p * 100)}%</b></div>
+      <div class="s">読みが当たれば回収${B[1]}%、外れれば${B[2]}%（過去の似た見込みのレース）</div>`;
+  };
+  const m = ((A.power[r.race_id] || {})[x1] || {}).mae, Z = riv[0], open = n === 7 && riv.length <= 2 && Z[1] >= 0.45;
+  const lv = px < 0.4 ? ["dn", "崩れやすい"] : px >= 0.7 ? ["up", "想定どおりになりやすい"] : null;
+  const others = n === 7 && riv.length <= 2 ? riv.filter(q => !(open && q === Z)).map(q => `<details class="kzd"><summary>${no(q[0])} が主導権と読むなら（AIの見込み${Math.round(q[1] * 100)}%）</summary>${form(q)}</details>`).join("") : "";
+  return `<div class="sec2"><h3>市場の想定が崩れるか<span>${esc(o.src)}のオッズ</span></h3><div class="mkt">
+    <div>市場の想定：${no(X)} の主導権、<b>${top}</b> から売れている ${lv ? `<span class="cb ${lv[0]}">${lv[1]}</span>` : ""}</div>
+    <div style="margin-top:6px"><b>主導権を取る見込み</b></div><div class="shd">${bars}</div>
+    ${m ? `<div class="s" style="margin-top:4px">${nm(x1)}が前受で突っ張った回数 ${m.b}/${m.n}${m.r[0] >= 5 ? `・直近5回 ${m.r[1]}/5` : ""}</div>` : ""}
+    ${open ? `<div class="kzh"><b>崩れたときの穴の形</b>：${no(Z[0])} が主導権${form(Z)}</div>` : ""}${others}
+    <details class="kzd"><summary>数字の見方</summary><div class="s">主導権＝最終バックを先頭で通過（公式記録のB）。前受しそうか、相手の強さ、ラインの長さ、作戦、選手の普段の逃げやすさから計算。一番高い先頭が当たるのは約64%（S級 約60%）。単騎の逃げは入れていないので、読みで足す。S級の画面の下にある「主導権の見込み」はBの割合だけの数字なので、ここと合わないことがある。<br>
+      穴の形は推奨ではなく記録中。${ck === "C" ? `チャレンジでは3着に想定の先頭を置く形は回収${roi}%（的中${hit}回、偶然の幅${lo}〜${hi}%）と悪いので、軸にしていない。` : `${cn}で別線の見込みが45%以上のとき、軸の2点は過去の回収${roi}%（的中${hit}回、偶然の幅${lo}〜${hi}%）。多くの形から選んだので良く出すぎている。`}薄い色の目は10〜300倍の外で、数字に入っていない。</div></details></div></div>`;
 }
 function agariRow(P) {
   const x = P.agari;
