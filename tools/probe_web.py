@@ -25,7 +25,15 @@ WORDS = ["前検日", "インタビュー", "並び予想", "並び", "前検", 
 
 def get(url, tag):
     try:
-        r = s.get(url, timeout=25)
+        r = s.get(url, timeout=25, stream=True)
+        ct = r.headers.get("Content-Type", "")
+        if ct.startswith(("video/", "audio/", "image/")) or "octet-stream" in ct:   # 映像などは中身を取らず、あるかどうかだけ見る
+            index.append({"tag": tag, "url": url, "status": r.status_code, "type": ct, "length": r.headers.get("Content-Length"),
+                          "modified": r.headers.get("Last-Modified")})
+            r.close()
+            print(f"{r.status_code} {ct} {r.headers.get('Content-Length')} {tag} {url}", flush=True)
+            time.sleep(1.5)
+            return ""
         r.encoding = r.apparent_encoding if r.encoding in (None, "ISO-8859-1") else r.encoding
         fn = f"{len(index):03d}_{tag}.html"
         (OUT / fn).write_text(r.text, encoding="utf-8")
