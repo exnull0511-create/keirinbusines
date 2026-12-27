@@ -1,0 +1,54 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://wm.st.keirin.jp/wm-keirin45/20261221-45-02-05-01-00.mp4",
+  "status": 200,
+  "type": "video/mp4",
+  "length": "18300768",
+  "modified": "Mon, 21 Dec 2026 04:21:03 GMT"
+ },
+ {
+  "tag": "url1",
+  "url": "https://wm.st.keirin.jp/wm-keirin23/20261226-23-02-09-01-00.mp4",
+  "status": 403,
+  "file": "001_url1.html",
+  "bytes": 263,
+  "words": {}
+ },
+ {
+  "tag": "url2",
+  "url": "https://www.keirin-autorace.or.jp/NEWS/20261224.html",
+  "status": 403,
+  "file": "002_url2.html",
+  "bytes": 3023,
+  "words": {}
+ },
+ {
+  "tag": "url3",
+  "url": "https://keirin.netkeiba.com/race/result/?race_id=202612262309",
+  "status": 200,
+  "file": "003_url3.html",
+  "bytes": 140780,
+  "words": {
+   "並び": 1,
+   "コメント": 3,
+   "ライン": 1,
+   "comment": 5
+  }
+ },
+ {
+  "tag": "url4",
+  "url": "https://keirin.kdreams.jp/toride/racedetail/2320261225010109/?pageType=result",
+  "status": 200,
+  "file": "004_url4.html",
+  "bytes": 243516,
+  "words": {
+   "インタビュー": 1,
+   "並び予想": 1,
+   "並び": 4,
+   "コメント": 3,
+   "ライン": 2,
+   "comment": 16
+  }
+ }
+]

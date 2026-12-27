@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<!-- Directory Listing -->
+<html lang="en">
+<head>
+  <meta http-equiv="Content-Type" Content="text/html; charset=utf-8" />  
+  <link rel="stylesheet" type="text/css" href="https://fonts.googleapis.com/css?family=Open+Sans" />
+  <title>ERROR! | 403</title>
+  <style>
+  * {font-size:14px; font-family: "Open Sans", Sans-serif;}
+  html { height: 100% }
+  body { width: 100%; height: 100%; margin: 0; background: url(https://d2xiobxw1t1js0.cloudfront.net/common/img/irob/irob-error-bg-img.png) no-repeat center center; background-size: cover; }
+  a {text-decoration: none; color:#fff;}
+  #wrap {width:950px; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);}
+  #wrap > * { margin:0 auto; text-align:center;}
+  #error-img {
+    width: 445px;
+    height: 100px;
+    line-height: 168px;
+    background: url(https://d2xiobxw1t1js0.cloudfront.net/common/img/irob/irob-logo-img.png) left no-repeat;}
+  #user-domain {margin-top:12px; color:#A74345; font-size:16px;}
+  #title {
+    margin-top: 100px;
+    font-size: 33px;
+    color: #506ee4;
+    font-weight: bold;
+  }
+  #today {
+    margin: 45px 0px 5px 0px;
+    color: #edf0f5;
+    font-size: 21px;
+  }
+  #attack-name {
+    margin-bottom: 25px;
+    color: #edf0f5;
+    font-size: 21px;      
+  }
+  #desc {
+    margin-top: 20px;
+    margin-bottom: 30px;
+    font-size: 22.5px;
+    line-height: 34px;
+    color: #edf0f5;
+  }
+  button#btn_cb {
+    display:block;
+    margin: 0 auto;
+    cursor:pointer;
+    padding:15px 20px;
+    border:0;
+    background-color: #31A1DB;
+    color:#fff;
+    border-radius: 8px;
+    -webkit-border-radius:8px;
+    font-size:16px;
+  }
+  @media screen and (max-height: 492px) {
+    #wrap {top: 0; transform: translate(-50%, 0%);}
+  	body {
+  		background-size: 492px 100%;
+  	}
+  }
+  @media screen and (max-width: 800px) {
+    #wrap {width: 100%;}
+  	body {
+  		background-size: 800px 100%;
+  	}
+  }
+  </style>
+</head>
+<body>
+  <div id="wrap">
+    <div id="error-img"></div>
+
+    <div id="title">
+      セキュリティ機能によりページの表示がブロックされました。<br/>
+      詳細はWebサイトの管理者までお問い合わせください。
+    </div>
+    <div class="middle-area">
+      <div id="today">2016-06-23 22:36</div>
+      <div id="attack-name">403 : Forbidden</div>
+    </div>
+    <div id="desc">
+        The page was blocked by a security feature.<br/>
+        Please contact the service provider of the website for details.
+    </div>
+  </div>
+
+  <script>
+  //today
+  var dt = new Date();
+  var year = dt.getFullYear();
+  var month = dt.getMonth()+1;
+  if(new String(month).length == 1) month = "0"+month;
+  var day = dt.getDate();
+  if(new String(day).length == 1) day = "0"+day;
+  var hour = dt.getHours();
+  if(new String(hour).length == 1) hour = "0"+hour;
+  var minute = dt.getMinutes();
+  if(new String(minute).length == 1) minute = "0"+minute;
+  document.getElementById("today").innerHTML = year+"-"+month+"-"+day+" "+hour+":"+minute;
+  </script>
+</body>
+</html>
