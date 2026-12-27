@@ -14,6 +14,7 @@
     映っていない時点は空）も記録する（ai/flow.py のレースの流れに使う）。
 
 保存先: DIR/video/YYYY-MM-DD.jsonl.gz（1行=1レース）。済んだレースは飛ばすので、何度でも続きから回せる。
+        映像がまだ公開されていないレースは記録せず、開催日から4日たつまで毎回取り直す（それでも無ければ skip="no_video" と記録）。
 着順・S/B・決まり手は渡さない（盲検）。最終バック先頭・上位3着・S/B を確認問題として答えさせ、
 実際の結果と照合して読み取りの信頼度に使う。
 """
@@ -373,12 +374,25 @@ def karte_candidates(data: Path, since: str, meets: int = 3) -> list[dict]:
     return sorted([r for r in races if r["race_id"][:10] in keep], key=lambda r: r["date"], reverse=True)
 
 
+RETRY_DAYS = 4   # 映像が見つからなくても、開催日からこの日数がたつまでは「まだ公開されていない」とみなして取り直す
+
+
+def video_late(rec: dict) -> bool:
+    """「映像なし」の記録が、開催日から間もない（公開待ちかもしれない）ときのものか。
+    12/26 の12レースを翌朝に「映像なし＝済み」と記録し、その後ずっと飛ばしていた対策"""
+    try:
+        d0 = datetime.fromisoformat(rec["date"]).date()
+        return (datetime.fromisoformat(rec["fetched_at"]).astimezone(timezone.utc).date() - d0).days < RETRY_DAYS
+    except (KeyError, ValueError):
+        return False
+
+
 def done_ids(data: Path, folder: str = "video") -> set[str]:
     s = set()
     for f in (data / folder).glob("*.jsonl.gz"):
         for line in gzip.open(f, "rt", encoding="utf-8"):
             j = json.loads(line)
-            if j.get("result") is not None or j.get("skip"):
+            if j.get("result") is not None or (j.get("skip") and not video_late(j)):
                 s.add(j["race_id"])
     return s
 
@@ -427,7 +441,7 @@ def run(a):
     print(f"[分担 {a.shard + 1}/{a.shards}] 対象 {len(todo)} レース（済 {len(done)}）model={a.model} workers={a.workers}", flush=True)
     t_end = time.time() + a.minutes * 60
     wlock = threading.Lock()
-    stats = {"ok": 0, "ng": 0, "skip": 0, "tok": 0, "top3": 0, "B": 0}
+    stats = {"ok": 0, "ng": 0, "skip": 0, "wait": 0, "tok": 0, "top3": 0, "B": 0}
     since_push = [0]
 
     def save(rec: dict, d: str):
@@ -453,6 +467,12 @@ def run(a):
             print("  映像取得エラー", r["race_id"], repr(e)[:120], flush=True)
             return
         if not vid:
+            why = "映像のURLがまだ無い" if not url else "映像を取れない"
+            if video_late(base):   # 済みにしない（次の回でもう一度試す）
+                print(f"  ! 映像なし {r['race_id']} {r['date']} {r['venue']}{r['race_no']}R {why}（公開待ちとして次の回で取り直す）", flush=True)
+                stats["wait"] += 1
+                return
+            print(f"  ! 映像なし {r['race_id']} {r['date']} {r['venue']}{r['race_no']}R {why}（{RETRY_DAYS}日たったので、あきらめる）", flush=True)
             save({**base, "skip": "no_video", "video_url": url}, r["date"])
             stats["skip"] += 1
             return
