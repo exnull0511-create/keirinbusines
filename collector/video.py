@@ -14,7 +14,7 @@
     映っていない時点は空）も記録する（ai/flow.py のレースの流れに使う）。
 
 保存先: DIR/video/YYYY-MM-DD.jsonl.gz（1行=1レース）。済んだレースは飛ばすので、何度でも続きから回せる。
-        映像がまだ公開されていないレースは記録せず、開催日から4日たつまで毎回取り直す（それでも無ければ skip="no_video" と記録）。
+        映像がまだ公開されていないレースは記録せず、開催日から14日たつまで毎回取り直す（それでも無ければ skip="no_video" と記録）。
 着順・S/B・決まり手は渡さない（盲検）。最終バック先頭・上位3着・S/B を確認問題として答えさせ、
 実際の結果と照合して読み取りの信頼度に使う。
 """
@@ -290,6 +290,22 @@ class Gemini:
         return None, {}, "retry exhausted"
 
 
+def key_check(gem: Gemini) -> str:
+    """短い文章を1回だけ送り、キーとクレジットが使えるかを確かめる（ほぼ無料）。使えなければ理由を返す"""
+    try:
+        r = requests.post(f"{GEMINI}/models/{gem.model}:generateContent?key={gem.key}",
+                          json={"contents": [{"parts": [{"text": "「はい」とだけ答えて"}]}]}, timeout=60)
+    except requests.RequestException as e:
+        return "接続できない " + type(e).__name__   # 例外の文にはキー入りのURLが含まれるので、種類だけ出す
+    if r.status_code == 200:
+        return "使える"
+    try:
+        msg = r.json()["error"]["message"]
+    except (ValueError, KeyError, TypeError):
+        msg = r.text
+    return f"使えない 状態{r.status_code} {msg[:300]}".replace(gem.key, "***").replace("\n", " ")
+
+
 def digest(sess: requests.Session, r: dict) -> str | None:
     page = sess.get(r["url"], timeout=30).text
     m = re.search(r"loadDigestVideoFromApi\(([^)]*)\)", page)
@@ -374,12 +390,13 @@ def karte_candidates(data: Path, since: str, meets: int = 3) -> list[dict]:
     return sorted([r for r in races if r["race_id"][:10] in keep], key=lambda r: r["date"], reverse=True)
 
 
-RETRY_DAYS = 4   # 映像が見つからなくても、開催日からこの日数がたつまでは「まだ公開されていない」とみなして取り直す
+RETRY_DAYS = 14   # 映像が見つからなくても、開催日からこの日数がたつまでは「まだ公開されていない」とみなして取り直す
 
 
 def video_late(rec: dict) -> bool:
     """「映像なし」の記録が、開催日から間もない（公開待ちかもしれない）ときのものか。
-    12/26 の12レースを翌朝に「映像なし＝済み」と記録し、その後ずっと飛ばしていた対策"""
+    12/26 の12レースを翌朝に「映像なし＝済み」と記録し、その後ずっと飛ばしていた対策。
+    12/26〜27 は開催再開の直後で、公式の映像そのものが翌日夜になっても出ていなかったので、長めに待つ"""
     try:
         d0 = datetime.fromisoformat(rec["date"]).date()
         return (datetime.fromisoformat(rec["fetched_at"]).astimezone(timezone.utc).date() - d0).days < RETRY_DAYS
@@ -439,6 +456,8 @@ def run(a):
             and int(r["race_id"]) % a.shards == a.shard][: a.limit]
     tag = f".s{a.shard}" if a.shards > 1 else ""
     print(f"[分担 {a.shard + 1}/{a.shards}] 対象 {len(todo)} レース（済 {len(done)}）model={a.model} workers={a.workers}", flush=True)
+    if todo:
+        print("Gemini（キーとクレジット）：", key_check(gem), flush=True)
     t_end = time.time() + a.minutes * 60
     wlock = threading.Lock()
     stats = {"ok": 0, "ng": 0, "skip": 0, "wait": 0, "tok": 0, "top3": 0, "B": 0}
