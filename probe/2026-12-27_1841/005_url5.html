@@ -1,0 +1,175 @@
+/*********************************************************************
+ * digesturl.js
+ *********************************************************************/
+
+/*** ダイジェスト映像Windowオープン ***/
+function openDigestWindow(kyogijoCd, gradeCd, kaisaiDate, raceNo) {
+	var openUrl = getDigestUrl(kyogijoCd, gradeCd, kaisaiDate, raceNo, true);
+	if (openUrl) {
+		window.open(openUrl, "new");
+	}
+	return true;
+}
+/*** ダイジェスト映像リダイレクト ***/
+function redirectDigest(kyogijoCd, gradeCd, kaisaiDate, raceNo) {
+	var openUrl = getDigestUrl(kyogijoCd, gradeCd, kaisaiDate, raceNo, true);
+	if (0 < openUrl.length) {
+		location.replace(openUrl);
+	}
+	return true;
+}
+
+/*** ダイジェスト映像Videoロード ***/
+function loadDigestVideo(kyogijoCd, gradeCd, kaisaiDate, raceNo) {
+	var openUrl = getDigestUrl(kyogijoCd, gradeCd, kaisaiDate, raceNo, false);
+	if (!openUrl) {
+		$('div[name=digestError]').show();
+		$('div[name=digestControl]').hide();
+		return false;
+	}
+	// video生成
+	$('div[name=digestControl] a').remove();
+	// IE8対応
+	$('div[name=digestControl]').append('<video width="320" height="240" controls autoplay><embed width="320" height="240" type="video/mp4" autoplay="true" controller="true"></video>');
+
+	$('div[name=digestControl] video').attr('src', openUrl);
+	$('div[name=digestControl] video embed').attr('src', openUrl);
+	return true;
+}
+/*** ダイジェスト映像Videoロード（タブ形式ページ用） ***/
+function loadDigestVideoMultiple(selectRaceNo, kyogijoCd, gradeCd, kaisaiDate, raceNo) {
+	var openUrl = getDigestUrl(kyogijoCd, gradeCd, kaisaiDate, selectRaceNo, false);
+	if (!openUrl) {
+		$('div[name=digestError' + selectRaceNo + ']').show();
+		$('div[name=digestControl' + selectRaceNo + ']').hide();
+		return false;
+	}
+	// video生成
+	$('div[name=digestControl' + selectRaceNo + '] a').remove();
+	// IE8対応
+	$('div[name=digestControl' + selectRaceNo + ']').append('<video width="320" height="240" controls autoplay><embed width="320" height="240" type="video/mp4" autoplay="true" controller="true"></video>');
+
+	$('div[name=digestControl' + selectRaceNo + '] video').attr('src', openUrl);
+	$('div[name=digestControl' + selectRaceNo + '] video embed').attr('src', openUrl);
+	return true;
+}
+
+function getDigestUrl(kyogijoCd, gradeCd, kaisaiDate, raceNo, errorPageFlg) {
+	if(errorPageFlg == undefined){
+		errorPageFlg = false;
+	}
+	
+	gradeCd = gradeCd + "";
+	if (gradeCd.length == 1) {
+		gradeCd = "0" + gradeCd;
+	}
+	raceNo = raceNo + "";
+	if (raceNo.length == 1) {
+		raceNo = "0" + raceNo;
+	}
+	
+	var digestUrl = "https://wm.st.keirin.jp/wm-keirin" + kyogijoCd + "/" + kaisaiDate + "-" + kyogijoCd + "-" + gradeCd + "-" + raceNo + "-01-00.mp4"
+	return digestUrl;
+}
+
+
+// *********************************
+// add 2017.11.06 START
+// *********************************
+// **
+// * loadDigestViedeoFromApi
+// *
+// * @params  integer kyogijoCd
+// * @params  integer gradeCd
+// * @params  integer kaisaiDate
+// * @params  integer raceNo
+// * @params  mixed   viewOpt
+// * @return
+// **
+var videoExec = false;
+function loadDigestVideoFromApi(
+	kyogijoCd
+	, gradeCd
+	, kaisaiDate
+	, raceNo
+	, viewOpt
+)
+{
+	if (videoExec == true) return;
+
+	videoExec = true;
+
+	var res    = {};
+	var params = {};
+
+	params["kyogijoCd"]  = kyogijoCd;
+	params["gradeCd"]    = gradeCd;
+	params["kaisaiDate"] = kaisaiDate;
+	params["raceNo"]     = raceNo;
+
+	_getDigestUrl(
+		params
+	).done(function (res) {
+		// video生成
+		$('div[name=digestControl] a').remove();
+
+		var videoTagStr = "<video";
+		var embedTagStr = "<embed";
+
+		var tmpViewOpt = {};
+		tmpViewOpt["width"]  = "width=\"320\"";
+		tmpViewOpt["height"] = "height=\"240\"";
+
+		if (typeof viewOpt == "object" &&
+			viewOpt != null
+		) {
+			// *** width ***
+			if (viewOpt["width"] != "undefined") {
+				tmpViewOpt["width"] = " width=\"" + viewOpt["width"] + "\"";
+			}
+
+			// *** height ***
+			if (viewOpt["height"] != "undefined") {
+				tmpViewOpt["height"] = " height=\"" + viewOpt["height"] + "\"";
+			}
+		}
+
+		videoTagStr += " " + tmpViewOpt["width"];
+		videoTagStr += " " + tmpViewOpt["height"];
+		embedTagStr += " " + tmpViewOpt["width"];
+		embedTagStr += " " + tmpViewOpt["height"];
+		videoTagStr += " controls autoplay>";
+		embedTagStr += " type=\"video/mp4\" autoplay=\"true\" controller=\"true\">";
+		videoTagStr += embedTagStr + "</video>"
+
+		$('div[name=digestControl]').append(
+			videoTagStr
+		);
+
+		$('div[name=digestControl] video').attr('src', res.data);
+		$('div[name=digestControl] video embed').attr('src', res.data);
+
+	}).fail(function(res) {
+		$('div[name=digestControl]').hide();
+		$('div[name=digestError]').show();
+	});
+}
+
+// **
+// * _getDigestUrl
+// *
+// * @params  mixed   info
+// * @return
+// **
+function _getDigestUrl(info)
+{
+	return $.ajax({
+		type       : "POST"
+		, url      : "/api/json/kaisai/get_keirinjp_digest_url"
+		, data     : info
+		, dataType :"JSON"
+	});
+}
+// *********************************
+// add 2017.11.06 END
+// *********************************
