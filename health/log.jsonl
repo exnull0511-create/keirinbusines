@@ -1479,3 +1479,4 @@
 {"checked_at": "2026-12-29T04:00:26+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2026-12-29T08:01:33+09:00", "ok": true, "problems": [], "notes": [], "actions": ["毎朝の収集を起動"]}
 {"checked_at": "2026-12-29T08:15:52+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
+{"checked_at": "2026-12-29T08:16:46+09:00", "ok": false, "problems": ["毎朝の収集の直近の実行が失敗（12/29 08:01） https://github.com/exnull0511-create/keirinbusines/actions/runs/52404377605"], "notes": [], "actions": []}
