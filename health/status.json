@@ -1,9 +1,11 @@
 {
- "checked_at": "2026-12-29T08:16:46+09:00",
+ "checked_at": "2026-12-29T08:46:29+09:00",
  "ok": false,
  "problems": [
   "毎朝の収集の直近の実行が失敗（12/29 08:01） https://github.com/exnull0511-create/keirinbusines/actions/runs/52404377605"
  ],
- "notes": [],
+ "notes": [
+  "最新のオッズ記録: 08:44（2分前）"
+ ],
  "actions": []
 }
