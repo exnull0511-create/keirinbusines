@@ -1,1 +1,1 @@
-{"updated_at": "2026-12-29T02:49:36+09:00", "date": "2026-12-29", "state": "standby", "note": "夜の待機中（07:50に当日の準備を始める）"}
+{"updated_at": "2026-12-29T07:56:01+09:00", "date": "2026-12-29", "started_at": "2026-12-29T07:55:59+09:00", "state": "watching", "targets": 70, "left": 70, "stat": {"ok": 0, "same": 0, "no_html": 0, "no_odds": 0, "errors": 0, "judged": 0, "picks": 0}, "ai_ready": false, "watching": [], "next": [{"race": "奈良1R", "close": "08:45"}, {"race": "奈良2R", "close": "09:05"}, {"race": "奈良3R", "close": "09:26"}]}
