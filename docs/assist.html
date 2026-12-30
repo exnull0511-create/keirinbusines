@@ -903,6 +903,8 @@ function resultHtml(r, ent) {
 }
 // スタート：今日の車番での見込み（その車番の平均 × 選手のS力）をレース内で比べ、一番高い選手に「S本命」を付ける
 // 過去の検証（2026年9〜11月、学習に使っていない6,499レース）で、Sを取る選手の的中は 車番だけ44% → S力込み54%
+// S力は assist/日付.json の start（当日走る全選手。A級・ガールズも）を使い、無い日はカルテ（S級の選手だけ）を使う
+const startOf = name => (A && A.start && A.start.riders && A.start.riders[name]) || (D[name] || {}).start;
 let CARAVG = null;
 function carAvg(c) {
   if (!CARAVG) {
@@ -913,10 +915,10 @@ function carAvg(c) {
   return a && a[1] ? a[0] / a[1] : 0.1;
 }
 function startOdds(r, ent) {
-  const p = {};
+  const p = {}, av = ((A && A.start && A.start.avg) || {})[(r.race_type || "").includes("ガールズ") ? "L" : isS(r) ? "S" : "A"] || {};
   for (const e of r.entries) {
-    const x = D[e.name], st = x && x.start, b = st && st.by[String(e.car)];
-    p[e.car] = (b && b[0] >= 3 ? b[2] : carAvg(e.car)) * (st ? st.ratio : 1);
+    const st = startOf(e.name), b = st && st.by[String(e.car)];
+    p[e.car] = (b && b[0] >= 3 ? b[2] : av[String(e.car)] || carAvg(e.car)) * (st ? st.ratio : 1);
   }
   const S = Object.values(p).reduce((a, b) => a + b, 0) || 1;
   for (const c in p) p[c] /= S;
@@ -924,15 +926,15 @@ function startOdds(r, ent) {
 }
 // 並び予想の自信度：前受けの見込み（1位のラインの％）が 65%以上＝高、55〜65%＝中、55%未満＝低。
 // 数字は、この画面と同じ計算で「前受けのライン」が当たった割合［低, 中, 高］（2026年7〜12月、その月より前のデータだけで予想：S級3,632・A級8,278レース）。
-// A級は選手のS力が無く車番だけの計算なので別にする。ガールズはラインが無く当たらない（12%）ので出さない
-const NCONF = {S9: [44, 57, 67], S7: [51, 67, 82], S: [48, 64, 79], A: [37, 65, 79]};
+// A級は選手のS力が入ったデータ（assist の start）が無い日は車番だけの計算になるので、その時の割合（A0）を出す。ガールズはラインが無いので出さない
+const NCONF = {S9: [45, 57, 67], S7: [51, 67, 81], S: [49, 64, 79], A: [51, 65, 84], A0: [37, 65, 79]};
 function confHtml(r, v) {
   if (!(r.lines && r.lines.length) || (r.race_type || "").includes("ガールズ")) return "";
-  const i = v >= 0.65 ? 2 : v >= 0.55 ? 1 : 0, t = isS(r) ? NCONF["S" + r.entries.length] || NCONF.S : NCONF.A;
+  const i = v >= 0.65 ? 2 : v >= 0.55 ? 1 : 0, t = isS(r) ? NCONF["S" + r.entries.length] || NCONF.S : NCONF[A && A.start && A.start.riders ? "A" : "A0"];
   return `<div class="ncf c${i}"><b>自信度 ${["低", "中", "高"][i]}</b><span>この自信度で前受けが当たる割合 ${t[i]}%</span></div>`;
 }
-function startLine(x, c, ps, top) {
-  const st = x && x.start;
+function startLine(name, c, ps, top) {
+  const st = startOf(name);
   if (!st) return "";
   const b = st.by[String(c)];
   const lab = st.n < 20 ? "" : st.ratio >= 1.5 ? "取りに行く" : st.ratio >= 1.15 ? "やや早い" : st.ratio <= 0.6 ? "取りに行かない" : st.ratio <= 0.85 ? "やや遅い" : "平均";
@@ -1251,7 +1253,7 @@ function raceView(r) {
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
   const sp = startOdds(r, ent), stop = Object.keys(sp).reduce((a, b) => sp[a] >= sp[b] ? a : b);
-  // 前受け予想：ラインごとに、Sを取る見込みを足す（過去の検証で前受けラインの的中 S級61%・A級58%。A級は選手のS力が無く車番だけ）
+  // 前受け予想：ラインごとに、Sを取る見込みを足す（過去の検証で前受けラインの的中 S級61%・A級68%。A級は車番だけだと58%）
   const lp = lines.map(l => [l, l.reduce((a, c) => a + (sp[c] || 0), 0)]).sort((a, b) => b[1] - a[1]);
   const sname = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   // ① S力の比較と並び予想（周回中の並び。1位が前受け）
@@ -1265,7 +1267,7 @@ function raceView(r) {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""} ${roleBadge(r, c)}</div></div>${miniPh(x)}</div>
       ${glance(x)}${meetVid(e.name, x)}</div><div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
-      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${meetHtml(e.name, x)}${startLine(x, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${meetHtml(e.name, x)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
   return resultHtml(r, ent) + nar + kuzureHtml(r, ent) + shudoHtml(r, ent) + riders +
@@ -1395,7 +1397,7 @@ function raceViewA(r, ent, lp, nar, sp, stop, tac) {
       <div class="sbx"><div><b>${e.S || 0}</b><small>S</small></div><div><b>${e.B || 0}</b><small>B</small></div></div></div>
       <div class="gl">${kim ? `<span class="gk">決まり手</span>${kim}` : '<span class="s">直近の逃げ・捲りなし</span>'}</div>${powerRow(r, c)}${meetVid(e.name, null, true)}</div>
       <div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
-      <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${meetHtml(e.name, null)}${h2hHtml(r, c, ent)}</div>`;
+      <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${meetHtml(e.name, null)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${h2hHtml(r, c, ent)}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   return resultHtml(r, ent) + nar + kuzureHtml(r, ent) +
     `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +

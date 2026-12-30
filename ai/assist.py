@@ -32,6 +32,9 @@
        "power", "tenkai"：ai/power.py を参照（今日の戦力と展開別の成績）
        番手を走った時：bn/bt3/bw＝前の選手が主導権を取ったレースと3着内・1着、on/ot3＝取れなかったレースと3着内（番手力）
        今節（同じ開催）の前日までのレース。当日の出走表に出ている選手だけ。
+    "start": {"riders": {選手名: {"n", "s", "exp", "ratio", "by"}}, "avg": {"S"/"A"/"L": {車番: 率}}}
+       スタートを取る力（S力）。当日走る全選手（A級・ガールズも）。その日より前のレースだけで作る。形は ai/karte.py の start_stats() と同じ。
+       画面の並び予想（前受け）に使う。A級の前受けラインの的中は、車番だけ58% → S力込み68%（2026年7〜12月の8,278レース、その月より前のデータだけで予想）
     "prev": {選手名: [meet と同じ形＋"venue"]}   今節のレースがまだ無い選手（初日など）の前節（直近60日で一番新しい開催）のレース
    オッズ監視が朝に出走表を保存したあと作る（背景で動く）。今節の記録（build_meet）も同じファイルに入れる。
    "races_upto"＝作った時に手元にあった過去のレースの最新日。前日分（collect-daily）が後から届いたら、オッズ監視が作り直す。
@@ -355,10 +358,17 @@ def build_pairs(data, d, todays):
     except Exception as e:
         print(f"! 戦力の作成に失敗 {e}", flush=True)
         power, tenkai = {}, {}
+    try:   # スタートを取る力（S力）。カルテはS級の選手だけなので、A級・ガールズの並び予想用に当日走る全選手分を作る
+        from ai.karte import start_stats
+        st, avg = start_stats(data, names, until=d.isoformat(), with_avg=True)
+        start = {"riders": st, "avg": avg}
+    except Exception as e:
+        print(f"! S力の作成に失敗 {e}", flush=True)
+        start = {}
     # 作った時点で手元にあった一番新しい過去のレースの日付（オッズ監視が、前日分の到着後に作り直すかを決めるのに使う）
     upto = max((f.name[:10] for f in (data / "races").glob("*/*.jsonl.gz") if f.name[:10] < d.isoformat()), default="")
     p.write_text(json.dumps({"date": d.isoformat(), "races_upto": upto, "races": out, "meet": meet, "prev": prev, "meet_summary": summ, "lead": lead,
-                             "power": power, "tenkai": tenkai, "shudo_stats": _shudo_stats(shudo)}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
+                             "power": power, "tenkai": tenkai, "start": start, "shudo_stats": _shudo_stats(shudo)}, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     return p
 
 

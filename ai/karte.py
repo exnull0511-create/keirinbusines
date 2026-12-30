@@ -86,22 +86,25 @@ def lead_stats(vids, races):
     return out
 
 
-def start_stats(data, names, since="2025-06-01"):
+def start_stats(data, names, since="2025-06-01", until=None, with_avg=False):
     """スタート（S）の取り方。S は車番で取りやすさが大きく違う（内枠ほど取りやすい）ので、
     「その選手が引いた車番で、同じ型（逃・両・追）・同じ頭数の選手が平均どれだけSを取ったか」を見込みにして、
-    実際のS回数と比べる。全レース（映像の有無に関係なく）、since 以降。
-    戻り値: 選手名 -> {"n", "s", "exp", "ratio"（見込みの何倍。少ない回数は1倍に寄せる）, "by": {車番: [走数, S回数, 平均の率]}}"""
+    実際のS回数と比べる。全レース（映像の有無に関係なく）、since 以降（until があればその日より前だけ）。
+    級はS級・A級・ガールズ（L）に分けて数える（ガールズはラインが無く、Sの取られ方が違うため）。
+    予想アシスト用データ（ai/assist.py）でも、当日走る全選手（A級・ガールズも）について同じ計算をする。
+    戻り値: 選手名 -> {"n", "s", "exp", "ratio"（見込みの何倍。少ない回数は1倍に寄せる）, "by": {車番: [走数, S回数, 平均の率]}}
+    with_avg=True なら、級ごとの車番の平均 {"S"/"A"/"L": {車番: 率}} も一緒に返す（その車番での走数が少ない選手に使う）"""
     rows = []
     base = collections.defaultdict(lambda: [0, 0])
     for f in sorted(glob.glob(str(data / "races" / "*" / "*.jsonl.gz"))):
-        if Path(f).name[:10] < since:
+        if Path(f).name[:10] < since or (until and Path(f).name[:10] >= until):
             continue
         for l in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(l)
             if not r.get("result"):
                 continue
             n = len(r["entries"])
-            cls = "S" if any(str(e.get("class", "")).startswith("S") for e in r["entries"]) else "A"
+            cls = "L" if "ガールズ" in (r.get("race_type") or "") else "S" if any(str(e.get("class", "")).startswith("S") for e in r["entries"]) else "A"
             sb = {y["car"]: y.get("sb") or "" for y in r["result"]}
             if not any("S" in v for v in sb.values()):
                 continue   # S の記録が無いレース（取り消し・記録漏れ）は数えない
@@ -127,7 +130,16 @@ def start_stats(data, names, since="2025-06-01"):
         o["ratio"] = round((o["s"] + 1) / (o["exp"] + 1), 2)
         o["exp"] = round(o["exp"], 1)
         o["by"] = {c: [b[0], b[1], round(b[2] / b[0], 3)] for c, b in sorted(o["by"].items(), key=lambda t: int(t[0]))}
-    return out
+    if not with_avg:
+        return out
+    tot = collections.defaultdict(lambda: [0, 0])
+    for (cls, _, car, _), b in base.items():
+        tot[(cls, car)][0] += b[0]
+        tot[(cls, car)][1] += b[1]
+    avg = {}
+    for (cls, car), b in sorted(tot.items()):
+        avg.setdefault(cls, {})[str(car)] = round(b[1] / b[0], 3)
+    return out, avg
 
 
 def form_history(data, names, since="2026-06-01"):
