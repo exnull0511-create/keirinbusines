@@ -10,6 +10,11 @@
   選手カルテ用（S級、直近3節）: python -m collector.video run --data DIR --mode karte [--since 2026-10-01]
     保存先は DIR/video_karte/。選手ごとに 戦法・仕掛けた位置・番手の仕事（追走・ブロック・番手捲り）・
     ブロックされた時の耐久・直線の中割り を答えさせる（ai/karte.py が選手ごとに集計する）。
+    過去分をまとめて足す: --mode karte --since 2026-09-01 --until 2026-09-30 --max-yen 4000
+      --until を付けると「直近3節」に絞らず、その期間のS級のレースを新しい日付から全部分析する。
+      --max-yen は費用の上限（円の目安）。使ったトークンから計算し、達したら新しいレースを始めずに終わる。
+      過去分で映像が見つからないレースは「映像なし」と記録しない（公式サイトが止まっているだけのことがあるため）。
+      始めから続けて映像が無いときは、サイト側の問題とみて打ち切る。
     KARTE_VERSION 6 から、周回中・赤板・打鐘・最終ホーム・最終バックの隊列（tairetsu：前から順の組、併走は同じ組。
     映っていない時点は空）も記録する（ai/flow.py のレースの流れに使う）。
 
@@ -306,6 +311,18 @@ def key_check(gem: Gemini) -> str:
     return f"使えない 状態{r.status_code} {msg[:300]}".replace(gem.key, "***").replace("\n", " ")
 
 
+USD_IN, USD_OUT = 0.75, 3.75   # gemini-3.8-flash の料金（ドル、100万トークンあたり。考える分は出力に入る）。2027-01-01 から倍
+YEN_PER_USD = 176              # 1ドル160円に消費税10%を足した、多めの見積もり
+
+
+def cost_yen(usage: dict, day: date | None = None) -> float:
+    """1回の分析にかかった費用の目安（円）。実際の請求額ではなく、使いすぎを防ぐための多めの見積もり"""
+    day = day or datetime.now(timezone(timedelta(hours=9))).date()
+    usd = (usage.get("promptTokenCount", 0) * USD_IN
+           + (usage.get("candidatesTokenCount", 0) + usage.get("thoughtsTokenCount", 0)) * USD_OUT) / 1e6
+    return usd * YEN_PER_USD * (2 if day >= date(2027, 1, 1) else 1)
+
+
 def digest(sess: requests.Session, r: dict) -> str | None:
     page = sess.get(r["url"], timeout=30).text
     m = re.search(r"loadDigestVideoFromApi\(([^)]*)\)", page)
@@ -367,17 +384,20 @@ def candidates(data: Path, days: int) -> list[dict]:
     return out
 
 
-def karte_candidates(data: Path, since: str, meets: int = 3) -> list[dict]:
-    """S級の各選手の直近 meets 節（since 以降）に入っている S級のレース。新しい日付から順に。"""
+def karte_candidates(data: Path, since: str, meets: int = 3, until: str = "") -> list[dict]:
+    """S級の各選手の直近 meets 節（since 以降）に入っている S級のレース。新しい日付から順に。
+    until（この日まで）を渡したときは過去分の追加とみなし、節の数で絞らずその期間のS級のレースを全部返す"""
     races = []
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
-        if f.name[:10] < since:
+        if f.name[:10] < since or (until and f.name[:10] > until):
             continue
         for line in gzip.open(f, "rt", encoding="utf-8"):
             r = json.loads(line)
             if r.get("result") and len(r.get("entries", [])) >= 5 and r.get("line", {}).get("lines") \
                     and any(str(e.get("class") or "").startswith("S") for e in r["entries"]):
                 races.append(r)
+    if until:
+        return sorted(races, key=lambda r: (r["date"], r["race_id"]), reverse=True)
     first = {}
     by_rider = {}
     for r in races:
@@ -390,6 +410,8 @@ def karte_candidates(data: Path, since: str, meets: int = 3) -> list[dict]:
     return sorted([r for r in races if r["race_id"][:10] in keep], key=lambda r: r["date"], reverse=True)
 
 
+NO_VIDEO_STOP = 20   # 過去分：1件も分析できないまま、映像なしがこの数になったら打ち切る
+NG_STOP = 10         # 過去分：分析の失敗がこの数になり、成功より多ければ打ち切る
 RETRY_DAYS = 14   # 映像が見つからなくても、開催日からこの日数がたつまでは「まだ公開されていない」とみなして取り直す
 
 
@@ -432,7 +454,8 @@ def run(a):
     (data / folder).mkdir(parents=True, exist_ok=True)
     gem = Gemini(os.environ["GEMINI_API_KEY"], a.model, a.interval)
     done = done_ids(data, folder)
-    cands = karte_candidates(data, a.since) if karte else candidates(data, a.days)
+    past = a.until if karte else ""   # 過去分をまとめて足すとき
+    cands = karte_candidates(data, a.since, until=past) if karte else candidates(data, a.days)
     redo = [d.strip() for d in (a.redo or "").split(",") if d.strip()] if karte else []
     if redo:
         # 分析し直し：指定日の分析済みのレースを今のやり方（KARTE_VERSION）でもう一度分析し、終わったら古い記録を消す
@@ -460,7 +483,7 @@ def run(a):
         print("Gemini（キーとクレジット）：", key_check(gem), flush=True)
     t_end = time.time() + a.minutes * 60
     wlock = threading.Lock()
-    stats = {"ok": 0, "ng": 0, "skip": 0, "wait": 0, "tok": 0, "top3": 0, "B": 0}
+    stats = {"ok": 0, "ng": 0, "skip": 0, "wait": 0, "tok": 0, "yen": 0.0, "top3": 0, "B": 0}
     since_push = [0]
 
     def save(rec: dict, d: str):
@@ -472,8 +495,18 @@ def run(a):
                 subprocess.run(["bash", "tools/data_branch.sh", "push", "video"], check=False)
                 since_push[0] = 0
 
+    def stop() -> str:
+        """新しいレースを始めてよいか。止める理由があれば返す"""
+        if a.max_yen and stats["yen"] >= a.max_yen:
+            return f"費用の上限（約{a.max_yen:.0f}円）に達した"
+        if past and stats["wait"] >= NO_VIDEO_STOP and not stats["ok"]:
+            return f"始めから{NO_VIDEO_STOP}レース続けて映像が無い（公式サイト側の問題かもしれない）"
+        if past and stats["ng"] >= NG_STOP and stats["ng"] > stats["ok"]:
+            return f"分析の失敗が{NG_STOP}件を超えた（クレジット切れなどのおそれ）"
+        return "時間切れ" if time.time() > t_end else "1日の上限" if gem.daily_out else ""
+
     def work(r: dict):
-        if time.time() > t_end or gem.daily_out:
+        if stop():
             return
         sess = requests.Session()
         sess.headers.update({"User-Agent": UA, "Referer": "https://keirin.kdreams.jp/"})
@@ -487,6 +520,10 @@ def run(a):
             return
         if not vid:
             why = "映像のURLがまだ無い" if not url else "映像を取れない"
+            if past:   # 過去分は記録しない（あとでもう一度試せるように）
+                print(f"  ! 映像なし {r['race_id']} {r['date']} {r['venue']}{r['race_no']}R {why}（過去分なので記録しない）", flush=True)
+                stats["wait"] += 1
+                return
             if video_late(base):   # 済みにしない（次の回でもう一度試す）
                 print(f"  ! 映像なし {r['race_id']} {r['date']} {r['venue']}{r['race_no']}R {why}（公開待ちとして次の回で取り直す）", flush=True)
                 stats["wait"] += 1
@@ -503,16 +540,19 @@ def run(a):
         save({**base, "video_url": url, "result": pred, "usage": usage, "error": err or None, "truth": t, "check": c}, r["date"])
         stats["ok" if pred else "ng"] += 1
         stats["tok"] += usage.get("totalTokenCount", 0)
+        stats["yen"] += cost_yen(usage)
         stats["top3"] += bool(c.get("top3"))
         stats["B"] += bool(c.get("B"))
         n = stats["ok"]
         print(f"{r['date']} {r['venue']}{r['race_no']}R {'ok' if pred else 'NG ' + err[:80]} "
               f"上位3{'○' if c.get('top3') else '×'} B{'○' if c.get('B') else '×'} | 累計 {n}件 "
-              f"上位3一致{stats['top3']}/{n} B一致{stats['B']}/{n} トークン{stats['tok']:,}", flush=True)
+              f"上位3一致{stats['top3']}/{n} B一致{stats['B']}/{n} トークン{stats['tok']:,} 約{stats['yen']:.0f}円", flush=True)
 
     with cf.ThreadPoolExecutor(a.workers) as ex:
         list(ex.map(work, todo))
-    print("完了", stats, "（1日の上限で打ち切り）" if gem.daily_out else "", flush=True)
+    stats["yen"] = round(stats["yen"])
+    why = stop()
+    print("完了", stats, f"（途中で終了：{why}）" if why else "", flush=True)
     for d in redo:
         compact(data / folder, d)
 
@@ -552,6 +592,8 @@ def main(argv=None):
     q.add_argument("--model", default=os.environ.get("GEMINI_MODEL", "gemini-3.8-flash"))
     q.add_argument("--mode", choices=["eval", "karte"], default="eval", help="karte: S級の選手カルテ用（保存先 video_karte/）")
     q.add_argument("--since", default="2026-10-01", help="karte: この日以降のレースから直近3節を選ぶ")
+    q.add_argument("--until", default="", help="karte: 過去分をまとめて足すとき、この日まで（--since からこの日までのS級のレースを全部）")
+    q.add_argument("--max-yen", type=float, default=0, help="費用の上限（円の目安）。達したら新しいレースを始めない。0なら上限なし")
     q.add_argument("--redo", default="", help="karte: この日（カンマ区切り）の分析済みレースを今のやり方で分析し直して上書き（例 2026-12-14,2026-12-15）")
     q.add_argument("--compare", type=int, default=0, help="karte: 横の動きがあった分析済みレースを N 件、今のやり方で分析し直して video_karte_compare/ に保存（比較用）")
     a = p.parse_args(argv)

@@ -1,7 +1,8 @@
 name: video-slow
 # 選手カルテの毎日の追加分（collect-daily が前日の結果を保存したら続けて起動。予約は予備）。前日までのS級のレースを映像分析（--mode karte）して、選手ごとに集計し直し、レースの流れ（flow/）を作り直す。
-# 支払い設定後は無料枠が使えないので有料（1レース約6.5円、1日20レース前後で約140円。2027/1/1から倍）。
+# 支払い設定後は無料枠が使えないので有料（隊列も読む今の方式で1レース約8〜9円、1日20レース前後で約180円。2027/1/1から倍）。
 # 済んだレースは飛ばすので、止まっても翌日に続きから進む。
+# 過去分をまとめて足すときは、手動で since・until・max_yen（費用の上限）・limit を入れて起動する。
 on:
   schedule:
     - cron: "23 1 * * *"   # 予備：毎日 10:23 JST（ふだんは collect-daily の最後に起動される）
@@ -10,6 +11,10 @@ on:
       limit: { default: "80", description: "1回の上限レース数（使いすぎ防止）" }
       interval: { default: "5", description: "送信の間隔（秒）" }
       redo: { default: "", description: "分析し直す日（カンマ区切り、例 2026-12-14,2026-12-15）。その日の分析済みレースを今のやり方で分析し直して上書き" }
+      since: { default: "2026-10-01", description: "この日以降のレースが対象" }
+      until: { default: "", description: "過去分をまとめて足すとき：この日まで（since からこの日までのS級のレースを全部）。ふだんは空" }
+      max_yen: { default: "0", description: "費用の上限（円の目安。達したら止まる。0なら上限なし）" }
+      workers: { default: "2", description: "同時に分析する数" }
 
 permissions:
   contents: write
@@ -32,13 +37,17 @@ jobs:
       - run: pip install requests && sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
       - run: bash tools/data_branch.sh checkout
       - run: |
-          python -m collector.video run --data data --minutes 120 --workers 2 --push-every 10 --mode karte \
+          python -m collector.video run --data data --minutes 120 --push-every 10 --mode karte \
+            --workers "${{ github.event.inputs.workers || '2' }}" \
+            --since "${{ github.event.inputs.since || '2026-10-01' }}" \
+            --until "${{ github.event.inputs.until || '' }}" \
+            --max-yen "${{ github.event.inputs.max_yen || '0' }}" \
             --limit "${{ github.event.inputs.limit || '80' }}" \
             --interval "${{ github.event.inputs.interval || '5' }}" \
             --redo "${{ github.event.inputs.redo || '' }}"
       - if: always()
         run: python -m ai.karte --data data
       - if: always()
-        run: python -m ai.flow --data data   # レースの流れ（予想アシストで読む。映像の記録をつなぐだけで費用なし）
+        run: python -m ai.flow --data data --since "${{ github.event.inputs.since || '2026-10-01' }}"   # レースの流れ（予想アシストで読む。映像の記録をつなぐだけで費用なし）
       - if: always()
         run: bash tools/data_branch.sh push "選手カルテの毎日の追加"
