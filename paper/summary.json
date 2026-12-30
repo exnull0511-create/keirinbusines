@@ -1,17 +1,17 @@
 {
- "updated_from": "2026-12-30",
+ "updated_from": "2026-12-31",
  "rules": {
   "H_混戦_人気ライン以外の先頭→番手": {
    "total": {
-    "races": 43,
-    "bets": 148,
+    "races": 50,
+    "bets": 171,
     "hits": 0,
     "payout": 0,
     "roi": 0.0
    },
    "months": {
     "2026-12": {
-     "bets": 148,
+     "bets": 171,
      "hits": 0,
      "payout": 0,
      "roi": 0.0
@@ -19,10 +19,10 @@
    },
    "drift": {
     "total": {
-     "bets": 148,
-     "ratio_mean": 1.008,
+     "bets": 171,
+     "ratio_mean": 1.002,
      "ratio_median": 1.039,
-     "down": 0.358,
+     "down": 0.374,
      "ev_final_mean": 0.0,
      "keep": 0.0,
      "threshold": 1.0
@@ -90,6 +90,15 @@
       "ev_final_mean": 0.0,
       "keep": 0.0,
       "threshold": 1.0
+     },
+     "2026-12-30": {
+      "bets": 23,
+      "ratio_mean": 0.968,
+      "ratio_median": 1.028,
+      "down": 0.478,
+      "ev_final_mean": 0.0,
+      "keep": 0.0,
+      "threshold": 1.0
      }
     }
    },
@@ -97,15 +106,15 @@
   },
   "I_混戦_着外でも伸び粘りを3着": {
    "total": {
-    "races": 3,
-    "bets": 33,
+    "races": 4,
+    "bets": 44,
     "hits": 0,
     "payout": 0,
     "roi": 0.0
    },
    "months": {
     "2026-12": {
-     "bets": 33,
+     "bets": 44,
      "hits": 0,
      "payout": 0,
      "roi": 0.0
@@ -113,10 +122,10 @@
    },
    "drift": {
     "total": {
-     "bets": 33,
-     "ratio_mean": 1.004,
-     "ratio_median": 1.033,
-     "down": 0.303,
+     "bets": 44,
+     "ratio_mean": 0.999,
+     "ratio_median": 1.034,
+     "down": 0.341,
      "ev_final_mean": 0.0,
      "keep": 0.0,
      "threshold": 1.0
@@ -148,11 +157,20 @@
       "ev_final_mean": 0.0,
       "keep": 0.0,
       "threshold": 1.0
+     },
+     "2026-12-30": {
+      "bets": 11,
+      "ratio_mean": 0.985,
+      "ratio_median": 1.035,
+      "down": 0.455,
+      "ev_final_mean": 0.0,
+      "keep": 0.0,
+      "threshold": 1.0
      }
     }
    },
    "hits": []
   }
  },
- "generated_at": "2026-12-30T11:39:15+09:00"
+ "generated_at": "2026-12-31T08:51:53+09:00"
 }
