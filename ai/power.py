@@ -35,6 +35,14 @@
     主導権を取れなかったときは、市場の想定（番手→先頭など）が崩れて別ラインの目が増える。ただし、この割合だけで別ラインを
     広く買っても回収は85〜90%前後（オッズにかなり織り込まれている）。引いてから巻き返して主導権を取った場合も「取った」に数える。
 
+  - 得点の中身（toku）：競走得点は「レースの格と着順」だけの点で、逃げて2着も付いて行っただけの2着も同じ（docs/tenkai_method.md）。
+    そこで直近20走の3着内のうち、流れ込み（最終バック先頭でなく、マークの2着か3着）の割合で印を付ける。基準は2025年の上位・下位4分の1で決め、
+    2026年（約8.5万走）で確かめた。同じ得点・同じ位置の選手の見込みを1とした3着内：
+      先頭 … 自分で取った S 1.12・A 1.10 ／ 流れ込み S 0.90・A 0.91
+      番手 … 自分で取った S 1.14・A 1.10 ／ 流れ込み S 0.94・A 0.93（ラインが主導権を取れないと3着内 S 29%・A 27%、1着 3〜4%）
+      単騎 … 自分で取った S 1.32・A 1.28 ／ 流れ込み S 0.96・A 0.82
+    3着内のオッズにはほぼ織り込み済み。1着は、番手の流れ込みが市場の見込みの0.90〜0.92倍（2年とも）。買い目を絞る材料で、これだけで買う根拠ではない。
+
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
   （普段は ai.assist の build_pairs から呼ばれる）
@@ -51,7 +59,9 @@
                            "p"＝回数が少ない人を平均に寄せた割合。5回に満たないと p は null）,
                            "lp"（2車以上のラインの先頭だけ。主導権を取る見込み。計算は ai/lead.py。モデルが無い日は付かない）,
                            "agari"（番手・3番手だけ。"v"＝同じ位置で走った直近5回の上りがレースの平均より何秒速いか、
-                           "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し））}}}
+                           "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し）,
+                           "toku"（得点の中身。先頭・番手・単騎だけ。直近20走の "t"＝3着内, "f"＝そのうち流れ込み, "n"＝走った数,
+                           "m"＝1 自分で取った / 0 どちらでもない / -1 流れ込み, "up"＝12走前からの得点の変化。3着内5回未満は無し））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
 """
 import argparse
@@ -219,6 +229,40 @@ def events(e, r, LAST, today):
     return out
 
 
+# 得点の中身の印の基準：3着内のうち流れ込みの割合が（以下なら「自分で取った」, 以上なら「流れ込み」）。2025年の上位・下位4分の1で決めた
+TOKU = {"S": {"先頭": (0.08, 0.30), "番手": (0.375, 0.70), "単騎": (0.26, 0.66)},
+        "A": {"先頭": (0.07, 0.33), "番手": (0.45, 0.75), "単騎": (0.33, 0.75)}}
+TOKU_N, TOKU_MIN = 20, 5    # 直近何走を見るか、印を付けるのに必要な3着内の回数
+
+
+def toku_add(T, r):
+    """1レース分の着の取り方を、選手名 → [(3着内か, 流れ込みか, 競走得点), ...]（古い順）に足す。
+    流れ込み＝B（最終バック先頭）が付いていない、決まり手がマーク（ク）の2着と、3着。逃げ・捲り・差しと、主導権を取って残った着は含めない"""
+    res = {y.get("car"): y for y in r.get("result") or []}
+    for e in r.get("entries") or []:
+        y = res.get(e["car"])
+        if not y:
+            continue
+        rk, t3 = str(y.get("rank")), str(y.get("rank")) in ("1", "2", "3")
+        flow = t3 and "B" not in (y.get("sb") or "") and (y.get("kimarite") == "ク" or rk == "3")
+        T.setdefault(e["name"], []).append((int(t3), int(flow), e.get("score")))
+
+
+def toku_view(x, role, cls, score=None):
+    """直近20走の3着内の取り方 → {"t": 3着内, "f": そのうち流れ込み, "n": 走った数, "m": 1 自分で取った / 0 どちらでもない / -1 流れ込み,
+    "up": 12走前からの得点の変化}。3着内が5回に満たない・3番手（ほとんどが流れ込みで差が無い）は None"""
+    if not x or role not in TOKU.get(cls, {}):
+        return None
+    a = x[-TOKU_N:]
+    t, f = sum(v[0] for v in a), sum(v[1] for v in a)
+    if len(a) < 15 or t < TOKU_MIN:
+        return None
+    lo, hi = TOKU[cls][role]
+    old = x[-12][2] if len(x) >= 12 else None
+    up = round(score - old, 1) if score and old else None
+    return {"t": t, "f": f, "n": len(a), "m": 1 if f / t <= lo else -1 if f / t >= hi else 0, "up": up}
+
+
 def ratings(data, until):
     """until より前の全レースから、選手ごとの土台・今の強さ・走った数と、展開別の成績を作る"""
     data = Path(data)
@@ -245,13 +289,14 @@ def ratings(data, until):
     NR = collections.Counter()
     ten = collections.defaultdict(lambda: collections.defaultdict(lambda: {"T": [0, 0.0, 0], "F": [0, 0.0, 0]}))
     LH = lead.new_hist()   # 主導権の見込み（ai/lead.py）に使う、先頭で走った回数と主導権を取った回数
-    NG, AG, MF = {}, {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録、前受したときに主導権を取ったかの記録
+    NG, AG, MF, TK = {}, {}, {}, {}   # 逃げたとき・逃げなかったときの記録、上りの記録、前受したときに主導権を取ったかの記録、着の取り方
     KC, LAST = {}, {}   # 勝ち切り力と最後の走（K は下の強さの計算で使う名前なので別名にする）
     for r in sorted(allr, key=lambda x: (x["date"], x["race_id"])):
         kachi_add(KC, LAST, r)
         nige_add(NG, r)
         agari_add(AG, r)
         mae_add(MF, r)
+        toku_add(TK, r)
         lead.hist_add(LH, r)
     for dt, rid, es, r in races:
         m = len(es) - 1
@@ -301,7 +346,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST, NG, AG, MF, LH
+    return RL, RS, NR, ten, KC, LAST, NG, AG, MF, LH, TK
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -347,7 +392,7 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH, TK = ratings(data, d.isoformat())
     try:   # 主導権の見込み。モデルが無い・その日より後の結果で学習したモデルしか無いときは付けない
         LM = lead.load(data, d)
     except Exception as e:
@@ -370,6 +415,13 @@ def build(data, d, todays):
                 y = agari_view(AG.get(e["name"]), "番手" if j == 0 else "3番手") if e else None
                 if y and str(c) in pw:
                     pw[str(c)]["agari"] = y
+            cls = "S" if any(str(e.get("class") or "").startswith("S") for e in r.get("entries") or []) else "A"
+            for j, c in enumerate(L):   # 得点の中身（自分で取ったか、流れ込みか）
+                e = next((e for e in r.get("entries") or [] if e["car"] == c), None)
+                role = "単騎" if len(L) == 1 else ("先頭", "番手", "3番手")[min(j, 2)]
+                y = toku_view(TK.get(e["name"]), role, cls, e.get("score")) if e else None
+                if y and str(c) in pw:
+                    pw[str(c)]["toku"] = y
         if LM is not None and "ガールズ" not in (r.get("race_type") or "") and r.get("entries"):
             try:
                 for c, p in lead.predict(LM, r, LH).items():

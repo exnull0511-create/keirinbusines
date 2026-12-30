@@ -1423,7 +1423,7 @@ function powerRow(r, c) {
   const n = r.entries.length;
   return `<div class="pw"><span class="pwl">今日の戦力</span><span class="pwb"><i style="width:${Math.round(P.p3 * 100)}%"></i></span><b>${Math.round(P.p3 * 100)}%</b>
     <span class="s">3着内・1着${Math.round(P.p1 * 100)}%</span></div>
-    <div class="s">土台の力 ${P.rl_rk}位/${n}人</div>${kachiRow(P)}${maeRow(P)}${nigeRow(P)}${agariRow(P)}${chigRow(r, c)}${nebaRow(r, c)}`;
+    <div class="s">土台の力 ${P.rl_rk}位/${n}人</div>${kachiRow(P)}${maeRow(P)}${nigeRow(P)}${agariRow(P)}${tokuRow(P, r, c)}${chigRow(r, c)}${nebaRow(r, c)}`;
 }
 // ラインの先頭の「逃げたとき・逃げなかったとき」の3着内（ai/power.py の nige）。逃げた＝公式記録で最終バック先頭
 // 検証では、長い目も直近5回も良い選手が次に逃げると1着が見込みの1.30倍、直近5回が悪いと1.15倍、両方悪いと0.96倍
@@ -1436,10 +1436,23 @@ function agariBadge(P) {
   const x = P && P.agari;
   return !x || !x.m ? "" : x.m === -1 ? `<span class="cb dn">上り 遅い</span>` : `<span class="cb up">上り 速い</span>`;
 }
-// 役割ごとの調子の印（選手名の横）：先頭＝逃げの出来、番手・3番手＝上りの速さ、単騎＝なし
+// 得点の中身（ai/power.py の toku）：競走得点は「レースの格と着順」だけの点なので、直近20走の3着内を自分で取ったか、流れ込み（マークの2着・3着）かを見る。
+// 検証（基準は2025年で決め、2026年で確認）：同じ得点・同じ位置の選手と比べた3着内は、自分で取った選手が1.1〜1.3倍、流れ込みの選手が0.8〜0.96倍。3着内のオッズにはほぼ織り込み済み
+function tokuBadge(P) {
+  const x = P && P.toku;
+  return !x || !x.m ? "" : x.m === -1 ? `<span class="cb dn">流れ込みの得点</span>` : `<span class="cb up">自分で取った得点</span>`;
+}
+function tokuRow(P, r, c) {
+  const x = P.toku;
+  if (!x || !x.m) return "";   // どちらでもない選手は出さない（画面をごちゃつかせない）
+  const second = (r.lines || []).some(l => l.length > 1 && String(l[1]) === String(c));
+  const up = x.up != null && x.up >= 1.5 ? `・12走前から+${x.up.toFixed(1)}点` : "";
+  return `<div class="kcr">${tokuBadge(P)}<span class="s">3着内${x.t}回のうち流れ込み${x.f}回${up}</span>${x.m === -1 && second ? '<span class="s">展開待ち：ラインが主導権を取れないと3着内3割弱・1着約4%</span>' : ""}</div>`;
+}
+// 役割ごとの調子の印（選手名の横）：先頭＝逃げの出来、番手・3番手＝上りの速さ、単騎＝なし。続けて得点の中身の印
 function roleBadge(r, c) {
   const P = A && A.power && (A.power[r.race_id] || {})[c];
-  return nigeBadge(P) + agariBadge(P);
+  return nigeBadge(P) + agariBadge(P) + tokuBadge(P);
 }
 // ラインの先頭の「前受の突っ張り率」（ai/power.py の mae）：前受（公式記録のS）したとき、そのまま主導権（最終バック先頭）を取った割合
 // 検証（その日より前の記録だけ）：次に前受したとき主導権を取れなかったのは、35%以下の選手で63%、35〜45%で50%、75%超で15%
