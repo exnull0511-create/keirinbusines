@@ -43,6 +43,9 @@
       単騎 … 自分で取った S 1.32・A 1.28 ／ 流れ込み S 0.96・A 0.82
     3着内のオッズにはほぼ織り込み済み。1着は、番手の流れ込みが市場の見込みの0.90〜0.92倍（2年とも）。買い目を絞る材料で、これだけで買う根拠ではない。
 
+  - 当地成績（tochi）：表示だけで印は付けない。当地でオッズの見込みより来ている上位2割の選手は、次も3着内が見込みの1.02倍
+    （2025年・2026年とも。docs/tenkai_method.md）と差が小さいため。
+
 使い方
   python -m ai.power --data <dataブランチ> --date 2026-12-15     # assist/日付.json に power と tenkai を書き足す
   （普段は ai.assist の build_pairs から呼ばれる）
@@ -61,7 +64,9 @@
                            "agari"（番手・3番手だけ。"v"＝同じ位置で走った直近5回の上りがレースの平均より何秒速いか、
                            "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し）,
                            "toku"（得点の中身。先頭・番手・単騎だけ。直近20走の "t"＝3着内, "f"＝そのうち流れ込み, "n"＝走った数,
-                           "m"＝1 自分で取った / 0 どちらでもない / -1 流れ込み, "up"＝12走前からの得点の変化。3着内5回未満は無し））}}}
+                           "m"＝1 自分で取った / 0 どちらでもない / -1 流れ込み, "up"＝12走前からの得点の変化。3着内5回未満は無し）,
+                           "tochi"（当地＝今日と同じ場の過去2年の成績。ガールズも。今の開催の分は除く。"n"＝走った数, "c"＝[1着, 2着, 3着],
+                           "x"＝落車・失格など, "r"＝普段（全部の場）の3着内率, "l"＝当地で最後に走った日））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
 """
 import argparse
@@ -263,10 +268,34 @@ def toku_view(x, role, cls, score=None):
     return {"t": t, "f": f, "n": len(a), "m": 1 if f / t <= lo else -1 if f / t >= hi else 0, "up": up}
 
 
+DOWN = ("落", "失", "故", "棄")   # 落車・失格・故障・棄権（出走表の「着外」にはこれも含まれるので、分けて数える）
+
+
+def tochi_add(C, r):
+    """1レース分の着を、選手名 → [(日付, 場コード, 開催（race_id の先頭10桁）, 着 "1"〜"9" か "×"), ...]（古い順）に足す。欠場は数えない"""
+    rid = str(r["race_id"])
+    rk = {y.get("car"): str(y.get("rank") or "") for y in r.get("result") or []}
+    for e in r.get("entries") or []:
+        k = rk.get(e["car"], "")
+        if k.isdigit() or k[:1] in DOWN:
+            C.setdefault(e["name"], []).append((r["date"], rid[:2], rid[:10], k if k.isdigit() else "×"))
+
+
+def tochi_view(x, rid, d):
+    """当地（今日と同じ場）の過去2年の成績。今の開催（今節）の分は画面に別にあるので除く。
+    → {"n": 走った数, "c": [1着, 2着, 3着], "x": 落車・失格など, "r": 普段（全部の場）の3着内率, "l": 当地で最後に走った日}"""
+    since = f"{int(d[:4]) - 2}{d[4:]}"
+    a = [v for v in x or [] if v[0] >= since and v[2] != rid[:10]]
+    h = [v for v in a if v[1] == rid[:2]]
+    t3 = sum(v[3] in ("1", "2", "3") for v in a)
+    return {"n": len(h), "c": [sum(v[3] == q for v in h) for q in ("1", "2", "3")], "x": sum(v[3] == "×" for v in h),
+            "r": round(t3 / len(a), 3) if a else None, "l": h[-1][0] if h else None}
+
+
 def ratings(data, until):
     """until より前の全レースから、選手ごとの土台・今の強さ・走った数と、展開別の成績を作る"""
     data = Path(data)
-    races, allr = [], []
+    races, allr, TC = [], [], {}
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
         if f.name[:10] >= until:
             continue
@@ -275,7 +304,10 @@ def ratings(data, until):
                 r = json.loads(line)
             except ValueError:
                 continue
-            if "ガールズ" in r.get("race_type", "") or not r.get("result"):
+            if not r.get("result"):
+                continue
+            tochi_add(TC, r)   # 当地成績だけはガールズも数える
+            if "ガールズ" in r.get("race_type", ""):
                 continue
             es = r.get("entries") or []
             allr.append(r)   # 勝ち切り力と最後の走は、落車が多くて強さの計算から外すレースも含めて数える（落車明けを見落とさないため）
@@ -346,7 +378,7 @@ def ratings(data, until):
                 t[0] += str(rk.get(c)) in ("1", "2", "3")
                 t[1] += p3[c] / s
                 t[2] += 1
-    return RL, RS, NR, ten, KC, LAST, NG, AG, MF, LH, TK
+    return RL, RS, NR, ten, KC, LAST, NG, AG, MF, LH, TK, TC
 
 
 def race_power(entries, RL, RS, NR, K=None, LAST=None, r=None, today=None):
@@ -392,7 +424,7 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH, TK = ratings(data, d.isoformat())
+    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH, TK, TC = ratings(data, d.isoformat())
     try:   # 主導権の見込み。モデルが無い・その日より後の結果で学習したモデルしか無いときは付けない
         LM = lead.load(data, d)
     except Exception as e:
@@ -401,6 +433,9 @@ def build(data, d, todays):
     names = {e["name"] for r in todays for e in r.get("entries", [])}
     power = {r["race_id"]: race_power(r["entries"], RL, RS, NR, K, LAST, r, d.isoformat()) for r in todays if r.get("entries")}
     for r in todays:
+        for e in r.get("entries") or []:   # 当地の過去2年の成績
+            if str(e["car"]) in power.get(r["race_id"], {}):
+                power[r["race_id"]][str(e["car"])]["tochi"] = tochi_view(TC.get(e["name"]), str(r["race_id"]), d.isoformat())
         for L in r.get("lines") or (r.get("line") or {}).get("lines") or []:
             e = next((e for e in r.get("entries") or [] if e["car"] == L[0]), None) if len(L) > 1 else None
             x = nige_view(NG.get(e["name"])) if e else None

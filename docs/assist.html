@@ -1267,7 +1267,7 @@ function raceView(r) {
     const e = ent[c] || {}, x = D[e.name];
     return `<div class="rr" onclick="this.classList.toggle('op');this.nextElementSibling.classList.toggle('hide')"><div class="a2"><div class="nc"><div><span class="no">${c}</span><span class="nm2">${esc(e.name)}</span><span class="open-i">›</span></div><div class="s">${String(c) === String(stop) ? '<span class="sh">S本命</span> ' : ""}${rankBadge(r, c)} ${esc(e.mark || "")} ${esc(e.class || "")}${e.score ? " " + e.score : ""} ${roleBadge(r, c)}</div></div>${miniPh(x)}</div>
       ${glance(x)}${meetVid(e.name, x)}</div><div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
-      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${meetHtml(e.name, x)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
+      <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${tochiRow(r, c)}${meetHtml(e.name, x)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
   return resultHtml(r, ent) + nar + kuzureHtml(r, ent) + shudoHtml(r, ent) + riders +
@@ -1397,7 +1397,7 @@ function raceViewA(r, ent, lp, nar, sp, stop, tac) {
       <div class="sbx"><div><b>${e.S || 0}</b><small>S</small></div><div><b>${e.B || 0}</b><small>B</small></div></div></div>
       <div class="gl">${kim ? `<span class="gk">決まり手</span>${kim}` : '<span class="s">直近の逃げ・捲りなし</span>'}</div>${powerRow(r, c)}${meetVid(e.name, null, true)}</div>
       <div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
-      <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${meetHtml(e.name, null)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${h2hHtml(r, c, ent)}</div>`;
+      <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${tochiRow(r, c)}${meetHtml(e.name, null)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${h2hHtml(r, c, ent)}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   return resultHtml(r, ent) + nar + kuzureHtml(r, ent) +
     `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +
@@ -1448,6 +1448,14 @@ function tokuRow(P, r, c) {
   const second = (r.lines || []).some(l => l.length > 1 && String(l[1]) === String(c));
   const up = x.up != null && x.up >= 1.5 ? `・12走前から+${x.up.toFixed(1)}点` : "";
   return `<div class="kcr">${tokuBadge(P)}<span class="s">3着内${x.t}回のうち流れ込み${x.f}回${up}</span>${x.m === -1 && second ? '<span class="s">展開待ち：ラインが主導権を取れないと3着内3割弱・1着約4%</span>' : ""}</div>`;
+}
+// 当地（今日と同じ場）の過去2年の成績（ai/power.py の tochi）。選手の詳細に1行だけ。差は小さい（得意な選手で3着内が見込みの1.02倍）ので印は付けない
+function tochiRow(r, c) {
+  const P = A && A.power && (A.power[r.race_id] || {})[c], x = P && P.tochi;
+  if (!x) return "";
+  const p = v => Math.round(v * 100) + "%", t = x.c[0] + x.c[1] + x.c[2];
+  return `<div class="ng"><div><b>当地 ${esc(r.venue)}</b><span class="ex">（過去2年）</span> ${x.n ? `<b>${x.n}走</b> 1着${x.c[0]}・2着${x.c[1]}・3着${x.c[2]}${x.x ? `・落車など${x.x}` : ""}</div>
+    <div class="ex">3着内${p(t / x.n)}${x.r != null ? `（普段${p(x.r)}）` : ""}・前回 ${+x.l.slice(0, 4)}年${+x.l.slice(5, 7)}月` : "出走なし"}</div></div>`;
 }
 // 役割ごとの調子の印（選手名の横）：先頭＝逃げの出来、番手・3番手＝上りの速さ、単騎＝なし。続けて得点の中身の印
 function roleBadge(r, c) {
