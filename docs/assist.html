@@ -177,6 +177,7 @@ table.sc td{vertical-align:top}table.sc td:first-child{text-align:left}
 .kbox{margin:2px 0 8px;padding:2px 12px 8px;border-radius:10px;background:var(--bg)}
 .sec2{margin:12px 0 4px}.sec2>h3{font-size:14px;margin:0 0 6px;display:flex;justify-content:space-between;align-items:baseline;border-bottom:2px solid var(--acc);padding-bottom:3px}
 .sec2>h3 span{font-size:11px;font-weight:400;color:var(--sub)}
+.ncf{display:flex;align-items:center;gap:8px;margin:6px 0}.ncf b{font-size:13px;border-radius:6px;padding:1px 8px;background:#8a8f98;color:#fff}.ncf.c1 b{background:#a8690f}.ncf.c2 b{background:#1f7a4d}.ncf span{font-size:11.5px;color:var(--sub)}
 .nb{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:6px 8px;margin:4px 0;background:var(--card)}
 .nb.top{border:2px solid #2f6fb5}.nbh{flex:0 0 auto;font-weight:800;font-size:13px;color:#2f6fb5;width:30px}.nbl{flex:1;display:flex;flex-wrap:wrap;align-items:center;gap:2px 2px;font-size:13px}
 .nbc{white-space:nowrap}.ar{color:var(--sub);margin:0 2px}.nbp{flex:0 0 auto;font-size:12px;font-weight:700;color:var(--sub)}
@@ -921,6 +922,15 @@ function startOdds(r, ent) {
   for (const c in p) p[c] /= S;
   return p;
 }
+// 並び予想の自信度：前受けの見込み（1位のラインの％）が 65%以上＝高、55〜65%＝中、55%未満＝低。
+// 数字は、この画面と同じ計算で「前受けのライン」が当たった割合［低, 中, 高］（2026年7〜12月、その月より前のデータだけで予想：S級3,632・A級8,278レース）。
+// A級は選手のS力が無く車番だけの計算なので別にする。ガールズはラインが無く当たらない（12%）ので出さない
+const NCONF = {S9: [44, 57, 67], S7: [51, 67, 82], S: [48, 64, 79], A: [37, 65, 79]};
+function confHtml(r, v) {
+  if (!(r.lines && r.lines.length) || (r.race_type || "").includes("ガールズ")) return "";
+  const i = v >= 0.65 ? 2 : v >= 0.55 ? 1 : 0, t = isS(r) ? NCONF["S" + r.entries.length] || NCONF.S : NCONF.A;
+  return `<div class="ncf c${i}"><b>自信度 ${["低", "中", "高"][i]}</b><span>この自信度で前受けが当たる割合 ${t[i]}%</span></div>`;
+}
 function startLine(x, c, ps, top) {
   const st = x && x.start;
   if (!st) return "";
@@ -1241,12 +1251,12 @@ function raceView(r) {
   const lines = (r.lines && r.lines.length) ? r.lines : r.entries.map(e => [e.car]);
   const tac = r.tactics || {};
   const sp = startOdds(r, ent), stop = Object.keys(sp).reduce((a, b) => sp[a] >= sp[b] ? a : b);
-  // 前受け予想：ラインごとに、Sを取る見込みを足す（過去の検証で前受けラインの的中 S級61%・A級69%）
+  // 前受け予想：ラインごとに、Sを取る見込みを足す（過去の検証で前受けラインの的中 S級61%・A級58%。A級は選手のS力が無く車番だけ）
   const lp = lines.map(l => [l, l.reduce((a, c) => a + (sp[c] || 0), 0)]).sort((a, b) => b[1] - a[1]);
   const sname = c => esc(((ent[c] || {}).name || "").split(" ")[0]);
   // ① S力の比較と並び予想（周回中の並び。1位が前受け）
   BLINES[r.race_id] = {lines: lp.map(([l]) => l), ent, title: `${r.venue} ${r.race_no}R`};
-  const nar = `<div class="sec2"><h3>並び予想<span>上が前受け・％＝Sを取る見込み</span></h3><button class="bbtn" onclick="boardOpen('${r.race_id}')">展開ボードで動かす ▶</button>` +
+  const nar = `<div class="sec2"><h3>並び予想<span>上が前受け・％＝Sを取る見込み</span></h3><button class="bbtn" onclick="boardOpen('${r.race_id}')">展開ボードで動かす ▶</button>` + confHtml(r, lp[0][1]) +
     lp.map(([l, v], i) => `<div class="nb${i ? "" : " top"}"><span class="nbh">${i + 1}位</span><span class="nbl">${l.map(c =>
       `<span class="nbc"><span class="no">${c}</span>${sname(c)}${String(c) === String(stop) ? '<span class="sh">S</span>' : ""}</span>`).join('<span class="ar">›</span>')}${l.length === 1 ? '<span class="s">（単）</span>' : ""}</span><span class="nbp">${Math.round(v * 100)}%</span></div>`).join("") + `</div>`;
   if (!isS(r)) return raceViewA(r, ent, lp, nar, sp, stop, tac);
