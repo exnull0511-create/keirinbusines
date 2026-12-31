@@ -1604,3 +1604,4 @@
 {"checked_at": "2027-01-01T00:46:32+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2027-01-01T03:34:58+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
 {"checked_at": "2027-01-01T06:52:25+09:00", "ok": true, "problems": [], "notes": [], "actions": []}
+{"checked_at": "2027-01-01T08:01:38+09:00", "ok": true, "problems": [], "notes": [], "actions": ["毎朝の収集を起動"]}
