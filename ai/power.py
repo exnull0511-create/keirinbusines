@@ -65,7 +65,7 @@
                            "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し）,
                            "toku"（得点の中身。先頭・番手・単騎だけ。直近20走の "t"＝3着内, "f"＝そのうち流れ込み, "n"＝走った数,
                            "m"＝1 自分で取った / 0 どちらでもない / -1 流れ込み, "up"＝12走前からの得点の変化。3着内5回未満は無し）,
-                           "kz"（2車以上のラインの先頭だけ。その線が人気だったのに来なかったレースを4つの形に分けた記録。中身は ai/kuzure.py）,
+                           "ks"（2車以上のラインの先頭だけ。その線が同じ売れ方をした過去のレースを、逃げたか・来なかった原因で分けた記録。中身は ai/kuzure.py）,
                            "tochi"（当地＝今日と同じ場の過去2年の成績。ガールズも。今の開催の分は除く。"n"＝走った数, "c"＝[1着, 2着, 3着],
                            "x"＝落車・失格など, "r"＝普段（全部の場）の3着内率, "l"＝当地で最後に走った日））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
@@ -470,11 +470,11 @@ def build(data, d, todays):
                         power[r["race_id"]][str(c)]["lp"] = p
             except Exception as e:   # 1レースの失敗で全体を止めない
                 print(f"! 主導権の見込みに失敗 {r['race_id']} {e}", flush=True)
-    try:   # 人気の買い目が来なくなる形（ai/kuzure.py）。作れなくても、ほかの項目は出す
+    try:   # 人気の買い目が来なくなる原因（ai/kuzure.py）。作れなくても、ほかの項目は出す
         for rid, x in kuzure.build(ix, todays).items():
             for c, v in x.items():
                 if c in power.get(rid, {}):
-                    power[rid][c]["kz"] = v
+                    power[rid][c]["ks"] = v
     except Exception as e:
         print(f"! 来なくなる形の作成に失敗 {type(e).__name__} {e}", flush=True)
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
