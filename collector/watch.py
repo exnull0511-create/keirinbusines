@@ -184,6 +184,17 @@ def assist_stale(data, d, rids=None):
     return up < y.isoformat()
 
 
+def assist_no_line(data, d, R):
+    """予想アシスト用データを作ったときは並びが未発表で、今は並びが分かっているレース。
+    並びの発表が遅い場（ミッドナイトなど）は、朝に作ったデータに主導権の見込みや連係が入らないままになっていた（12/28 は25レース、12/31 は16レース）"""
+    try:
+        have = json.loads((data / "assist" / f"{d.isoformat()}.json").read_text(encoding="utf-8")).get("races") or {}
+    except Exception:
+        return []
+    return [rid for rid, r in R.items() if rid in have and not have[rid].get("pairs") and "ガールズ" not in (r.get("race_type") or "")
+            and any(len(l) > 1 for l in (r.get("line") or {}).get("lines") or [])]
+
+
 def dispatch_next():
     gh_api("/actions/workflows/odds-watch.yml/dispatches", "POST", {"ref": os.environ.get("GITHUB_REF_NAME") or "main"})
 
@@ -205,7 +216,15 @@ def prepare(data):
             while older and time.time() - t_guard < GUARD_MAX * 60:
                 time.sleep(60)
                 try:
-                    older = [r for r in other_runs() if r["id"] < int(os.environ["GITHUB_RUN_ID"])]
+                    me, rs = int(os.environ["GITHUB_RUN_ID"]), other_runs()
+                    older = [r for r in rs if r["id"] < me]
+                    # 引き継ぎ用の新しい回（監視や手動が起動したもの）が来たら、予備は先に身を引く。
+                    # 残っていると、前の回が終わった瞬間に予備も名乗り出て、新しい回が予備の終わりを待つ間、記録が6〜8分抜けていた（12/22〜12/30 に確認）
+                    newer = [r for r in rs if r["id"] > me and r.get("event") != "schedule"]
+                    if newer:
+                        SKIP.write_text("1")
+                        print(now_jst().strftime("%H:%M"), "引き継ぎ用の新しい回が来たので、予備は終わる", [r["id"] for r in newer], flush=True)
+                        return
                 except Exception as e:
                     print("  ! 他の回の確認に失敗", e, flush=True)
             if older:
@@ -486,7 +505,7 @@ def main(argv=None):
         finally:
             ai.update(ready=True, busy=False, at=time.time())
 
-    asst = {"busy": False, "at": time.time(), "run": None}   # 予想アシスト用データの作り直し
+    asst = {"busy": False, "at": time.time(), "full": time.time(), "run": None}   # 予想アシスト用データの作り直し（at＝最後に確かめた時刻、full＝最後に作り直した時刻）
     if todo:
         # 採点は数分かかるので、先に出走表だけ保存しておく（選手カルテの「今日のレース」が朝から見られるように）
         if not (a.data / "live" / f"{d.isoformat()}.json.gz").exists():
@@ -510,7 +529,7 @@ def main(argv=None):
             finally:
                 asst["busy"] = False
         asst["run"] = _pairs
-        if assist_stale(a.data, d, list(R)):
+        if assist_stale(a.data, d, list(R)) or assist_no_line(a.data, d, R):
             asst["at"] = time.time()
             threading.Thread(target=_pairs, daemon=True).start()
     folder = a.data / "odds_ts" / d.isoformat()
@@ -532,7 +551,14 @@ def main(argv=None):
             asst["at"] = time.time()
             if assist_stale(a.data, d, list(R)):
                 print(now_jst().strftime("%H:%M"), "前日分の結果が届いたので、予想アシスト用データ（今節の記録）を作り直す", flush=True)
+                asst["full"] = time.time()
                 threading.Thread(target=asst["run"], daemon=True).start()
+            elif time.time() - asst["full"] >= 3600:   # 作り直しは1〜2分かかるので、並びの分は1時間に1回まで
+                late = assist_no_line(a.data, d, R)
+                if late:
+                    print(now_jst().strftime("%H:%M"), "並びが後から出たレース", len(late), "→ 予想アシスト用データを作り直す", flush=True)
+                    asst["full"] = time.time()
+                    threading.Thread(target=asst["run"], daemon=True).start()
         # 採点に入っていない締切前のレースがあれば、30分ごとに採点し直す（入っていないと推奨の判定ができない）
         if ai["ready"] and not ai["busy"] and time.time() - ai["at"] >= RESCORE_EVERY * 60:
             miss = [rid for rid, x in todo.items() if not x["done"] and rid not in ai["fac"]
