@@ -81,6 +81,10 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .mv{font-size:12px;padding:6px 8px;margin:4px 0 8px;border:1px solid var(--line);border-radius:8px}.mv span{display:inline-block;margin:2px 6px 2px 0}
 .upv{color:var(--warn);font-weight:800}.dnv{color:#3f6fb5;font-weight:700}.pr{font-size:12px;color:var(--sub);margin-top:2px}
 .h2h{font-size:12px;padding:6px 8px;margin:4px 0;border-radius:6px;background:var(--bg)}
+.ym{margin-top:12px;padding:10px;border:2px solid var(--acc);border-radius:10px;font-size:13.5px;line-height:1.6}.ym .yh{margin:8px 0 4px;font-weight:700}
+.ym .yr{display:flex;flex-wrap:wrap;gap:6px}.ym .yc{display:flex;flex-direction:column;gap:6px}
+.mkt .ym .yb{font-size:14px;min-height:42px;padding:6px 10px;text-align:left;color:var(--ink);border-color:var(--line);display:flex;align-items:center;gap:4px}.mkt .ym .yb small{margin-left:auto;padding-left:8px;font-size:11px;color:var(--sub);white-space:nowrap}
+.mkt .ym .yb.on{border:2px solid var(--acc);background:rgba(47,143,91,.14);font-weight:700}.ym .yk{padding:6px 8px;border-radius:8px;background:var(--soft)}
 .cb{display:inline-block;font-size:12px;font-weight:800;border-radius:5px;padding:0 6px;margin-left:2px;color:#fff}
 .kt{margin-top:8px;padding:8px 10px;border-left:4px solid #3f6fb5;background:rgba(63,111,181,.08);border-radius:0 6px 6px 0;font-size:13px;line-height:1.65}.kt.hit{border-left-color:#c0472f;background:rgba(192,71,47,.1)}.kth{display:flex;gap:6px;font-size:14.5px;line-height:1.5}.kt .fmc{margin-top:6px}.kte{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65}.ngt{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px}.ngt th,.ngt td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:right}.ngt th:first-child,.ngt td:first-child{text-align:left}.kzr{margin-top:4px;font-size:12.5px;line-height:1.6}.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzd{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:6px}.kzd summary{cursor:pointer;font-size:12.5px;font-weight:700}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
@@ -485,7 +489,7 @@ const dt = /^\d{4}-\d{2}-\d{2}$/.test(QD) && QD < TODAY ? QD : TODAY;
 const PAST = dt < TODAY;
 // 過去の日は、結果を隠して予想の練習ができる（隠す設定はこの端末に保存）。RESALL＝全部の結果、RES＝今見せている結果
 let HIDE = PAST && localStorage.getItem("hideRes") !== "0", REV = new Set(), RESALL = {};
-function setRes(j) { RESALL = j || {}; RES = HIDE ? Object.fromEntries(Object.entries(RESALL).filter(([k]) => REV.has(k))) : RESALL; }
+function setRes(j) { RESALL = j || {}; RES = HIDE ? Object.fromEntries(Object.entries(RESALL).filter(([k]) => REV.has(k))) : RESALL; ySettle(); }
 function reveal(rid) { REV.add(rid); setRes(RESALL); drawToday(); }
 function toggleHide() { HIDE = !HIDE; localStorage.setItem("hideRes", HIDE ? "1" : "0"); REV = new Set(); setRes(RESALL); drawToday(); }
 function goDate(d) { if (d) location.search = d >= TODAY ? "" : "?d=" + d; }
@@ -734,7 +738,7 @@ async function loadMine() {
   el.innerHTML = '<p class="note">読み込み中…</p>';
   let bets;
   try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
-  await settle(bets);
+  await Promise.all([settle(bets), loadYomi().then(ySettleAll)]);
   const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
@@ -743,7 +747,7 @@ async function loadMine() {
       <span>${b.hit === null ? '<span class="s">結果待ち</span>' : b.hit ? `<b class="warn">的中 ${b.payout.toLocaleString()}円</b>` : `<span class="s">外れ（${esc(b.result)}）</span>`}</span></div>
       <div class="s">${esc(b.input || "")}　${b.tag ? "［" + esc(b.tag) + "］" : ""}${esc(b.reason || "")}　記録時の期待値 ${(b.tickets.reduce((a, t) => a + t.ev, 0) / b.tickets.length).toFixed(2)}</div>
       <div class="s">${b.note_at ? `✓ note公開成績に掲載中　<a href="#" onclick="setNote(${b.id},true);return false">URLを入れる</a>　<a href="#" onclick="setNote(${b.id},false);return false">外す</a>` : `<a href="#" onclick="setNote(${b.id},true);return false">note公開成績に載せる</a>`}</div></div>`).join("");
-  el.innerHTML = `<div class="card"><b>成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
+  el.innerHTML = `${yomiCard()}<div class="card"><b>買い目の成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
     <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
@@ -1539,6 +1543,131 @@ function causeOf(F, ro) {
   const rv = lines.filter(q => q !== X), z = a || (rv.length === 1 ? rv[0] : []);
   return {c: w === z[0] ? 8 : z.includes(w) ? 9 : 10, a};
 }
+// ── 自分の読みの記録：逃げる線と決まり方（0＝人気の2人で決着、1〜10＝来なくなる原因）を、締切前に選んで Supabase に残す ──────────
+// 締切の判定はデータベース側（keirin_add_yomi）。過去の日は、結果を見ていないレースだけ「練習」として別に数える。選び直しても前の記録は残り、最後のものを成績に数える
+const YM = {by: {}, list: [], err: ""}, YSEL = {}, YMSG = {}, YC = {};
+const YN = ["人気の2人で決着", "前が逃げ切り、番手が2着を外す", "番手が差して、逃げた前が沈む", "別の線に捲られる", "前が逃げて、直線で別の線に差される", "3番手が1着", "逃げずに、前だけ届く", "逃げずに、番手だけ届く", "逃げた線の先頭に残られる", "逃げた線の番手に行かれる", "逃げない別の線・単騎に行かれる"];
+let YBUSY = false, SEEN = new Set();
+try { SEEN = new Set(JSON.parse(localStorage.getItem("ymseen") || "[]")); } catch (e) {}
+// 結果を見たレースは、あとで練習として記録できないようにこの端末に覚えておく
+function ySeen(rid) { if (SEEN.has(rid)) return; SEEN.add(rid); try { localStorage.setItem("ymseen", JSON.stringify([...SEEN].slice(-4000))); } catch (e) {} }
+const yErr = e => { try { return JSON.parse(e.message).message || e.message; } catch (_) { return e.message; } };
+function ySet(list) { YM.list = list; YM.by = Object.fromEntries(list.map(y => [y.race_id, y])); }
+async function loadYomi() {
+  if (!tok()) return;
+  try { ySet(await rpc("keirin_list_yomi", {}) || []); YM.err = ""; } catch (e) { YM.err = yErr(e); }
+  if (T) drawToday();
+  ySettle();
+}
+// 選んだ読みが当たったか。別の線が捲って先頭に替わり、誰が逃げたか分からないレース（原因3）は「逃げない別の線に行かれる」も当たりにする（自分と画面の両方で同じ）
+const yHit = (c, R) => R.c === c || (c === 10 && R.c === 3 && R.a == null);
+const yRes = (lines, X, x) => {   // 結果 → {w 着順, pay 3連単の払戻, c 原因, a 逃げた線の先頭}
+  const ro = x.order.filter(q => /^\d+$/.test(String(q.rank))).map(q => ({...q, rank: +q.rank})).sort((a, b) => a.rank - b.rank), pay = (x.refund || []).filter(q => q.bet === "3連単" && q.payout > 0).map(q => [q.combo, q.payout / 100]);
+  if (ro.length < 3 || !pay.length) return null;
+  const k = causeOf({lines, X: lines.find(l => l[0] === X[0])}, ro);
+  return {w: ro.slice(0, 3).map(q => q.car).join("-"), pay, c: k.c, a: k.a ? k.a[0] : null};
+};
+async function ySave(y, x) {
+  const R = x && x.order ? yRes(y.snap.ln, y.snap.X, x) : null;
+  if (!R || y.res || y.busy) return;
+  y.busy = true;
+  try { await rpc("keirin_settle_yomi", {p_id: y.id, p_res: R}); y.res = R; } catch (e) {}
+  y.busy = false;
+}
+// 今見えている結果で答え合わせ（隠している結果には触れない）
+function ySettle() { for (const y of YM.list) if (!y.res && y.race_date === dt && RES[y.race_id]) ySave(y, RES[y.race_id]); }
+// 記録タブを開いたとき：ほかの日の分も、その日の全レースの記録から答え合わせ
+async function ySettleAll() {
+  const by = {};
+  for (const y of YM.list) if (!y.res) {
+    if (y.race_date === dt && RESALL[y.race_id]) await ySave(y, RESALL[y.race_id]);
+    if (!y.res && y.race_date < TODAY) (by[y.race_date] = by[y.race_date] || []).push(y);
+  }
+  for (const [d, ys] of Object.entries(by)) {
+    try {
+      const x = await fetch(RAW + "races/" + d.slice(0, 4) + "/" + d + ".jsonl.gz");
+      if (!x.ok) continue;
+      const txt = await new Response(x.body.pipeThrough(new DecompressionStream("gzip"))).text();
+      for (const l of txt.split("\n")) {
+        if (!l || !ys.some(y => l.includes(y.race_id))) continue;
+        const rr = JSON.parse(l), y = ys.find(q => q.race_id === rr.race_id);
+        if (y && rr.result && rr.result.length) await ySave(y, {order: rr.result, refund: rr.refund});
+      }
+    } catch (e) {}   // 1日分の失敗で全体を止めない
+  }
+}
+const yLab = (c, X, l, nm) => ({0: `${nm(X[0])}と${nm(X[1])}の1・2着で決まる`, 1: `${nm(X[0])}は逃げ切るが、${nm(X[1])}が2着を外す`, 2: `${nm(X[1])}が差して、逃げた${nm(X[0])}が沈む`, 3: "別の線に捲られる", 4: `${nm(X[0])}が逃げて、直線で別の線に差される`, 5: `${X.length === 3 ? nm(X[2]) : "3番手より後ろ"}が1着まで来る`,
+  6: `${nm(X[0])}だけ届く`, 7: `${nm(X[1])}だけ届く`, 8: `逃げた${nm(l[0])}に残られる`, 9: `番手の${l[1] ? nm(l[1]) : ""}に行かれる`, 10: "ほかの線・単騎に行かれる（捲りも）"})[c];
+// 逃げる線 l を選んだときに起こり得る決まり方
+const yOpts = (F, l) => l === F.X ? [0, 2, 1, 4, 3, ...(F.X.length > 2 ? [5] : [])] : [0, 6, 7, ...(l.length > 1 ? [9] : []), 8, ...(F.lines.length > 2 ? [10] : []), ...(F.X.length > 2 ? [5] : [])];
+function yomiHtml(r, ent, q) {
+  const {F, P, ng, rc} = q, {X, lines} = F, rid = r.race_id, y = YM.by[rid], pct = x => Math.round(x * 100), nm = c => ((ent[c] || {}).name || "").split(" ")[0], shown = !!RES[rid];
+  YC[rid] = {r, nm, ...q};
+  if (shown) ySeen(rid);
+  const live = !PAST && r.close_time && nowHM() < addMin(r.close_time, 0), open = live || (PAST && !shown && !SEEN.has(rid) && !(y && (y.kind === "pre" || y.res)));
+  const box = b => `<div class="ym" id="ym"><b>⑥ 自分の読みを記録</b>${b}</div>`, msg = `<div class="s" id="ymsg">${esc(YMSG[rid] || "")}</div>`;
+  if (!tok()) return box(`<div class="s">「自分の記録」タブで合言葉を入れると使えます</div>`);
+  if (YM.err) return box(`<div class="s">記録を読み込めませんでした：${esc(YM.err.slice(0, 80))}</div>`);
+  const R = rc && {c: rc.c, a: rc.a ? rc.a[0] : null}, ox = b => b ? '<span class="cb up">当たり</span>' : '<span class="cb dn">外れ</span>';
+  const at = y ? new Date(new Date(y.created_at).getTime() + 9 * 3600e3).toISOString().slice(5, 16).replace("-", "/").replace("T", " ") : "";
+  const saved = y ? `<div class="yk" style="margin-top:6px">記録した読み（${at}${y.kind === "prac" ? "・練習" : ""}）<br>逃げる線：<b>${esc(nm(y.run))}</b>${R ? (R.a == null ? "（誰が逃げたか分からない）" : ox(R.a === y.run)) : ""}<br>決まり方：<b>${esc(y.snap.lab)}</b>${R && R.c != null ? ox(yHit(y.cause, R)) : ""}
+    <div class="fmc" style="margin-top:4px">${y.snap.five.map(([k, o]) => `<span class="fc${rc && RES[rid].order.slice(0, 3).map(z => z.car).join("-") === k ? " win" : ""}"><b>${k}</b><small>${o >= 100 ? Math.round(o) : o}倍</small></span>`).join("")}</div>
+    ${y.snap.need ? `<div class="s">この${y.snap.five.length}点を同じ額ずつ買って合うのは、この読みが${y.snap.need > 100 ? "100%当たっても合わない" : `<b>${y.snap.need}%以上</b>当たるとき`}</div>` : ""}${y.memo ? `<div class="s">理由：${esc(y.memo)}</div>` : ""}</div>` : "";
+  if (!open) return box(saved + (PAST && y && !shown && RESALL[rid] ? `<div style="margin-top:6px"><button type="button" class="yb" onclick="reveal('${rid}')">結果を見て答え合わせ</button></div>` : y ? "" :
+    `<div class="s">${PAST ? "結果を見たレースなので、練習の記録はできません（上の「結果を隠している」にして、まだ見ていないレースで使えます）" : "締切を過ぎたので記録できません"}</div>`) + msg);
+  const sel = YSEL[rid] != null ? YSEL[rid] : y ? y.run : null, L = sel != null && lines.find(l => l[0] === sel), no = l => l.map(c => `<span class="no">${c}</span>`).join("");
+  return box(`<span class="s">（${PAST ? "過去の日は練習として数える。結果を見るまで選び直せる" : "締切まで何度でも選び直せる"}）</span>${saved}
+    <div class="yh">1. 逃げる線は？</div><div class="yr">${[...lines].sort((a, b) => ng(b) - ng(a)).map(l => `<button type="button" class="yb${sel === l[0] ? " on" : ""}" onclick="YSEL['${rid}']=${l[0]};drawToday()">${no(l)}${esc(nm(l[0]))}<small>画面 ${pct(ng(l))}%</small></button>`).join("")}</div>
+    ${L ? `<div class="yh">2. どう決まる？<span class="s">（押すと記録）</span></div><div class="yc">${yOpts(F, L).map(c => `<button type="button" class="yb${y && y.run === sel && y.cause === c ? " on" : ""}" onclick="saveYomi('${rid}',${sel},${c})">${esc(yLab(c, X, L, nm))}<small>画面 ${pct(P.p[c])}%</small></button>`).join("")}</div>` : ""}
+    ${y ? `<div style="margin-top:8px"><input id="ymm" maxlength="200" placeholder="理由（書かなくてもよい）" style="width:62%" value="${esc(y.memo || "")}"> <button type="button" onclick="saveYomi('${rid}',${y.run},${y.cause})">理由を残す</button></div>
+      <div style="margin-top:6px">${PAST && RESALL[rid] ? `<button type="button" class="yb" onclick="reveal('${rid}')">結果を見て答え合わせ</button>` : ""}<a href="#" class="s" onclick="cancelYomi('${rid}');return false">この記録を取り消す</a></div>` : ""}${msg}`);
+}
+async function saveYomi(rid, run, c) {
+  if (YBUSY || !YC[rid]) return;
+  const {r, nm, F, P, riv, lp, sell, ng, top} = YC[rid], L = F.lines.find(l => l[0] === run), kv = a => a.map(q => [q.k, q.o]), r3 = x => Math.round(x * 1000) / 1000, m = document.getElementById("ymm");
+  const h = F.X.slice(0, 2), pop4 = Object.keys(F.od).filter(k => F.od[k] > 0 && k.split("-").slice(0, 2).every(x => h.includes(+x))).sort((a, b) => F.od[a] - F.od[b]).slice(0, 4).map(k => [k, F.od[k]]);
+  const cs = c ? causeCombos(c, F, L === F.X ? riv : [L], lp) : [], need = cs.length ? Math.ceil(100 / (cs.reduce((a, q) => a + q.p * q.o, 0) / cs.length * (NG_ADJ[c] || 1))) : null;   // 逃げる線を選んであるので、目もその線が逃げたものとして出す
+  const snap = {X: F.X, ln: F.lines, s: sell, top: F.top, ng: F.lines.map(l => [l[0], r3(ng(l))]), ok: r3(P.ok), mk: r3(P.mk), p: P.p.map(r3), q: top, five: c ? kv(cs) : pop4, t5: kv(causeCombos(top, F, riv, lp)), pop4, need, src: F.o.src, lab: yLab(c, F.X, L, nm), rn: nm(run)};
+  // 読みを選び直したら、前の読みに書いた理由は引き継がない（新しく書いた分だけ残す）
+  const y0 = YM.by[rid], memo = !m || (y0 && (y0.run !== run || y0.cause !== c) && m.value.trim() === (y0.memo || "")) ? "" : m.value;
+  if (m) m.value = memo;
+  YBUSY = true; YMSG[rid] = "記録中…"; drawToday();
+  try {
+    const y = await rpc("keirin_add_yomi", {p: {race_id: rid, race_date: dt, venue: r.venue, race_no: r.race_no, close_time: r.close_time, run, cause: c, memo, snap}});
+    ySet([y, ...YM.list.filter(z => z.race_id !== rid)]); YSEL[rid] = run; YMSG[rid] = "記録しました"; setTimeout(() => { delete YMSG[rid]; const e = document.getElementById("ymsg"); if (e) e.textContent = ""; }, 5000);
+  } catch (e) { YMSG[rid] = "記録できませんでした：" + yErr(e).slice(0, 80); }
+  YBUSY = false; drawToday();
+}
+async function cancelYomi(rid) {
+  if (YBUSY || !confirm("この記録を取り消しますか？")) return;
+  YBUSY = true;
+  try { await rpc("keirin_cancel_yomi", {p_race: rid}); ySet(YM.list.filter(z => z.race_id !== rid)); delete YSEL[rid]; YMSG[rid] = "取り消しました"; }
+  catch (e) { YMSG[rid] = "取り消せませんでした：" + yErr(e).slice(0, 80); }
+  YBUSY = false; drawToday();
+}
+// 記録タブの「読みの成績」：同じレースで、自分と画面の一番手を比べる
+function yomiCard() {
+  const pc = (k, n) => n ? `${k}/${n}（${Math.round(k / n * 100)}%）` : "－", back = (L, f) => { const n = L.reduce((a, y) => a + y.snap[f].length, 0), g = L.reduce((a, y) => a + y.res.pay.reduce((t, [k, o]) => t + (y.snap[f].some(q => q[0] === k) ? o : 0), 0), 0); return n ? Math.round(g / n * 100) + "%" : "－"; };
+  const wil = (k, n) => { const z = 1.96, p = k / n, d = 1 + z * z / n, m = p + z * z / (2 * n), s = z * Math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)); return [(m - s) / d, (m + s) / d].map(x => Math.round(x * 100)); };
+  const part = (t, L) => {
+    if (!L.length) return "";
+    const D1 = L.filter(y => y.res), A1 = D1.filter(y => y.res.a != null), E = D1.filter(y => y.res.c != null), B = E.filter(y => y.cause > 0), Z = E.filter(y => y.cause === 0), cnt = (l, f) => l.filter(f).length;
+    const run1 = y => y.snap.ng.reduce((a, b) => b[1] > a[1] ? b : a)[0], best = y => y.snap.ok >= y.snap.p[y.snap.q] ? 0 : y.snap.q, k = cnt(B, y => yHit(y.cause, y.res)), nd = B.filter(y => y.snap.need), w = B.length ? wil(k, B.length) : null;
+    return `<div style="margin-top:8px"><b>${t}</b><span class="s">　記録${L.length}レース・結果が出た${D1.length}レース</span></div>${D1.length ? `<table class="bt"><tr><th></th><th>自分</th><th>画面の一番手</th></tr>
+      <tr><td>逃げる線</td><td>${pc(cnt(A1, y => y.res.a === y.run), A1.length)}</td><td>${pc(cnt(A1, y => y.res.a === run1(y)), A1.length)}</td></tr>
+      <tr><td>決まり方</td><td>${pc(cnt(E, y => yHit(y.cause, y.res)), E.length)}</td><td>${pc(cnt(E, y => yHit(best(y), y.res)), E.length)}</td></tr>
+      ${B.length ? `<tr><td>来ないと読んだレースの原因</td><td>${pc(k, B.length)}</td><td>${pc(cnt(B, y => yHit(y.snap.q, y.res)), B.length)}</td></tr><tr><td>その原因の目を買ったら</td><td>回収${back(B, "five")}</td><td>回収${back(B, "t5")}</td></tr>` : ""}
+      ${Z.length ? `<tr><td>決着と読んだレースで人気の4点</td><td colspan="2">${pc(cnt(Z, y => y.res.c === 0), Z.length)}・回収${back(Z, "pop4")}</td></tr>` : ""}</table>
+      ${B.length ? `<div class="s">来ないと読んだ${B.length}レースで、原因が当たったのは${Math.round(k / B.length * 100)}%（偶然の幅 ${w[0]}〜${w[1]}%）。${nd.length ? `選んだ目で元が取れるのは、平均<b>${Math.round(nd.reduce((a, y) => a + y.snap.need, 0) / nd.length)}%</b>当たるとき。` : ""}</div>` : ""}` : ""}`;
+  };
+  if (YM.err) return `<div class="card"><b>読みの成績</b><p class="note">読み込みに失敗：${esc(YM.err.slice(0, 100))}</p></div>`;
+  if (!YM.list.length) return `<div class="card"><b>読みの成績</b><p class="note">まだ記録がありません。レース画面の「⑥ 自分の読みを記録」で、逃げる線と決まり方を選ぶと、ここに当たり外れが付きます。</p></div>`;
+  const row = y => `<div style="border-top:1px dotted var(--line);padding:5px 0;font-size:13px"><b>${esc(y.race_date.slice(5).replace("-", "/"))} ${esc(y.venue || "")}${y.race_no}R</b>${y.kind === "prac" ? '<span class="s">（練習）</span>' : ""}　逃げ ${esc(y.snap.rn)}${y.res ? (y.res.a == null ? "（分からない）" : y.res.a === y.run ? " ○" : " ×") : ""}　${esc(y.snap.lab)}${y.res && y.res.c != null ? (yHit(y.cause, y.res) ? " ○" : " ×") : ""}
+    <div class="s">${y.res ? `結果 ${esc(y.res.w)}　${y.res.pay.map(([, o]) => (o >= 100 ? Math.round(o) : o) + "倍").join("・")}${y.res.c != null ? `　${YN[y.res.c]}` : ""}` : "結果待ち"}${y.memo ? `　理由：${esc(y.memo)}` : ""}</div></div>`;
+  return `<div class="card"><b>読みの成績</b>${part("本番（締切前に記録）", YM.list.filter(y => y.kind === "pre"))}${part("練習（過去の日・結果を隠して記録）", YM.list.filter(y => y.kind === "prac"))}
+    <p class="note">100レースでも、当たる割合は偶然で上下9%くらいぶれます。画面の一番手の原因をいつも選ぶと、過去2,142レースで当たったのは18%、その目の回収は72%でした（締切3分前のオッズ、2026年11/19〜12/30）。</p>
+    <details><summary>記録した読みの一覧（新しい${Math.min(80, YM.list.length)}レース）</summary>${YM.list.slice(0, 80).map(row).join("")}</details></div>`;
+}
 function nigeHtml(r, ent) {
   const F = A && A.power ? favLine(r) : null, X = F && F.X, PW = (A && A.power && A.power[r.race_id]) || {}, z = X && (PW[X[0]] || {}).ks, T1 = "逃げる線と、人気が来なくなる原因";
   if (F && !X && Object.values(PW).some(p => p.ks)) return `<div class="sec2"><h3>${T1}<span>${esc(srcOdds(F.o))}</span></h3><div class="mkt s">人気の1・2着（<b>${F.top}</b>）が、同じ線の先頭と番手ではないので、このレースは対象外</div></div>`;
@@ -1593,6 +1722,7 @@ function nigeHtml(r, ent) {
   const bs = z.bs || [[0, 0, 0], [0, 0, 0]], bn = bs[0][0] + bs[1][0];
   const row = (t, [n, k]) => `<tr><td>${t}</td><td>${n}走</td><td>${k}走</td><td><b>${n - k}走</b></td></tr>`;
   return `<div class="sec2"><h3>${T1}<span>${esc(srcOdds(F.o))}</span></h3><div class="mkt">
+    <div style="text-align:right"><a href="#" class="s" onclick="document.getElementById('ym').scrollIntoView({behavior:'smooth',block:'center'});return false">${YM.by[r.race_id] ? "✓ 読みを記録済み" : "⑥ 自分の読みを記録"} ↓</a></div>
     <div><b>① どの線が逃げるか</b><span class="s">（残り1周を先頭で通る見込み。カマシも含む）</span></div>
     <div class="shd">${by.map(l => `<span>${no(l)} ${nm(l[0])}${l === X ? ' <span class="s">人気の線</span>' : ""}</span><span class="pbar"><i style="width:${pct(ng(l))}%"></i></span><span class="v">${pct(ng(l))}%</span>`).join("")}</div>
     <div style="margin-top:10px"><b>② 売れている目</b>　<b>${F.t3}</b>（${od[F.t3]}倍）＝${nm(h)}の線の「${SN[sell]}」<span class="cb ${kind[0]}">${kind[1]}</span></div>
@@ -1605,6 +1735,7 @@ function nigeHtml(r, ent) {
     ${rc && rc.c != null ? `<div style="margin-top:8px"><b>結果（${wo}）：${rc.c ? HD[rc.c].replace(/（.*）$/, "") + "形で来なかった" : "人気の1・2着で決まった"}</b>${rc.a ? `。逃げたのは${nm(rc.a[0])}の線` : ""}</div>` : ""}
     <div style="margin-top:10px"><b>⑤ 来なくなるなら何が原因か</b><span class="s">（見込みの高い順）</span></div>
     ${ord.slice(0, 3).map(card).join("")}<details class="kzd"><summary>ほかの原因（${ord.slice(3).length}つ・合わせて${pct(ord.slice(3).reduce((a, c) => a + P.p[c], 0))}%）</summary>${ord.slice(3).map(card).join("")}</details>
+    ${yomiHtml(r, ent, {F, P, riv, lp, sell, ng, rc, top: ord[0]})}
     <details class="kzd"><summary>数字の見方</summary><div class="s">対象は2024年からの、${nm(h)}が先頭の線の取り分が40%以上で、1番人気の1・2着が先頭と番手だったレース${F.W < 0.4 ? `（今回は取り分${pct(F.W)}%で、人気の線としては弱め）` : ""}。「前から」は先頭→番手、「番手から」は番手→先頭の順で一番売れている形。<br>
       逃げる線の見込みは、2026年の約2.2万レースで実際とほぼ同じ。一番手が当たるのは約64%。<br>
       前と番手の力の表は、得点の順位（1〜2位＝強い、番手は3〜4位＝並、5位以下＝弱い）で分けた2024年からの約6.1万レースの割合で、このレースの見込みではない。番手の力は、2車以上の線の番手だった全レースの記録。次にも続きやすいのは「差して1着」で、ほかの2つはあまり続かない。力の差は市場もほぼ織り込んでいる。<br>
@@ -1739,7 +1870,7 @@ function kachiRow(P) {
 function saveUI(el, rid) {
   if (!el.querySelectorAll || el.dataset.rid !== rid) { if (el.dataset) el.dataset.rid = rid; return null; }
   const val = {};
-  for (const id of ["bt", "bu", "btag", "br"]) { const x = document.getElementById(id); if (x) val[id] = x.value; }
+  for (const id of ["bt", "bu", "btag", "br", "ymm"]) { const x = document.getElementById(id); if (x) val[id] = x.value; }
   const bp = el.querySelector(".bp"), bs = document.getElementById("bs"), bm = document.getElementById("bm");
   const open = [...el.querySelectorAll(".rr")].map((x, i) => x.nextElementSibling && !x.nextElementSibling.classList.contains("hide") ? i : -1).filter(i => i >= 0);
   const act = document.activeElement && document.activeElement.id;
@@ -1784,7 +1915,7 @@ function drawToday() {
     return;
   }
   const r = V.races.find(x => x.race_no === SEL.race) || V.next || V.races[0];
-  const chips = V.races.map(x => `<button type="button" class="chip ${x.race_no === r.race_no ? "on" : ""} ${isDone(x) ? "done" : ""}" onclick="go('${esc(V.venue)}', ${x.race_no}, false)">${x.race_no}R</button>`).join("");
+  const chips = V.races.map(x => `<button type="button" class="chip ${x.race_no === r.race_no ? "on" : ""} ${isDone(x) ? "done" : ""}" onclick="go('${esc(V.venue)}', ${x.race_no}, false)">${x.race_no}R${YM.by[x.race_id] ? "✓" : ""}</button>`).join("");
   const keep = saveUI(el, r.race_id);
   el.innerHTML = (PAST ? `<div class="s" style="margin:4px 0">${+dt.slice(5, 7)}/${+dt.slice(8)} のレース（過去の日）</div>` : "") + `<div class="nav"><button type="button" class="back" onclick="history.back()">‹ 開催場</button>
       <span class="vn">${esc(V.venue)}</span> <span class="gb g${esc(V.grade || "")}">${esc(V.grade || "")}</span> <span class="s">${esc(V.day)}</span></div>
@@ -1819,7 +1950,7 @@ function tab(n) {
 document.getElementById("t1").onclick = () => { tab(1); if (SEL.venue) history.back(); };
 document.getElementById("t2").onclick = () => tab(2);
 document.getElementById("t3").onclick = () => tab(3);
-loadToday();
+loadToday(); loadYomi();
 fetch(URL_ + "?t=" + Date.now()).then(r => r.json()).then(d => {
   D = d.riders; R = Object.entries(d.riders);
   document.getElementById("meta").textContent = `${R.length}人・${d.races}レース分析　更新 ${d.updated_at.replace("T", " ").slice(5, 16)}`;
