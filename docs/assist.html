@@ -1498,6 +1498,10 @@ function favLine(r) {
   const X = lines.find(l => l.length >= 2 && l.slice(0, 2).includes(ta) && l.slice(0, 2).includes(tb));
   return {o, n, lines, pr, p1, od, top, t3, X, W: X ? X.reduce((a, c) => a + (p1[c] || 0), 0) : 0};
 }
+// 前の力×番手の力（出走の中での得点の順位。1〜2位＝強い、番手は3〜4位＝並、5位以下＝弱い）で、人気の線がどうなったか（2024〜2026年 約6.1万レース）
+// [前が強い][番手 強い・並・弱い][逃げた・逃げなかった] ＝ [走, 人気の2人で決着%, 前だけ1着%, 番手が1着%（決着の分も含む）]。市場はほぼ織り込んでいて、原因の見込みの式に足しても当たりは良くならなかった
+const NG_ST = [[[[8061, 43, 9, 45], [5767, 28, 11, 22]], [[1556, 38, 16, 31], [1045, 21, 18, 13]], [[952, 33, 19, 28], [673, 21, 22, 9]]],
+  [[[12110, 60, 11, 40], [9915, 42, 16, 20]], [[7582, 47, 17, 27], [7243, 30, 23, 10]], [[2900, 40, 21, 24], [2963, 23, 26, 8]]]];
 // 原因 c（1〜10）になったときの目を、来やすい順に [{k 目, p 見込み, o オッズ}]。逃げる線は見込みの割合で混ぜる
 function causeCombos(c, F, riv, lp) {
   const {X, lines, od} = F, [h, b] = X, [g, th] = NG_C[c], sr = riv.reduce((a, l) => a + lp(l), 0) || 1, w = {};
@@ -1549,8 +1553,11 @@ function nigeHtml(r, ent) {
   const HD = [`${nm(h)}と${nm(b)}の1・2着`, `${nm(h)}は逃げ切るが、${nm(b)}が2着を外す`, `${nm(b)}が差して、逃げた${nm(h)}が沈む`, "別の線に捲られる", `${nm(h)}が逃げて、直線で別の線に差される`, `${X.length > 2 ? nm(X[2]) : "3番手"}が1着まで来る`,
     `逃げずに、${nm(h)}だけ届く`, `逃げずに、${nm(b)}だけ届く`, `逃げた線の先頭に残られる（逃げるなら ${nm(Z[0])}）`, `逃げた線の番手に行かれる（${two.length ? nm(two[0][1]) : ""}）`, "逃げない別の線・単騎に行かれる"];
   const fact = c => {
-    const a = [], e = z.b;
-    if ((c === 1 || c === 6) && e[0] >= 4) a.push(`${nm(b)}が番手で前が1着だった${e[0]}走のうち、2着を外したのは <b>${e[1]}走</b>${e[2] ? `（短評がある${e[2]}走のうち、離れた・切れたのは${e[3]}走）` : ""}`);
+    const a = [], e = z.b, bp = z.bp || [], pw = (k, t) => bp[k] && bp[k][0] >= 5 ? a.push(`番手${nm(b)}：${t} <b>${bp[k][1]}/${bp[k][0]}走</b>（市場の見込みは${bp[k][2]}%）`) : 0;
+    if (c === 1 || c === 6) pw(0, "前が1着のとき2着に続いた");
+    if (c === 2) pw(1, "前と1・2着のとき差して1着");
+    if (c === 7) pw(2, "前が3着以下でも2着以内に来た");
+    if ((c === 1 || c === 6) && e[0] >= 4 && e[2]) a.push(`${nm(b)}が番手で前が1着だった${e[0]}走のうち、2着を外したのは <b>${e[1]}走</b>${e[2] ? `（短評がある${e[2]}走のうち、離れた・切れたのは${e[3]}走）` : ""}`);
     if (c === 3 || c === 4) for (const l of riv.filter(l => (z.x[l[0]] || [0])[0] >= 3).sort((p, q) => z.x[q[0]][1] / z.x[q[0]][0] - z.x[p[0]][1] / z.x[p[0]][0]).slice(0, 1)) { const q = z.x[l[0]]; a.push(`${nm(l[0])}は${nm(h)}と別の線で当たった${q[0]}走のうち <b>${q[1]}走</b>で2着以内`); }
     if (c === 8 || c === 9) for (const l of riv.filter(l => (z.r[l[0]] || [0])[0] >= 5).slice(0, 2)) { const q = z.r[l[0]]; a.push(`${nm(l[0])}が人気の線を相手に逃げた${q[0]}走：本人3着内 <b>${q[1]}走</b>、番手3着内 <b>${q[2]}走</b>`); }
     return a.map(t => `<div>・${t}</div>`).join("");
@@ -1576,20 +1583,31 @@ function nigeHtml(r, ent) {
   const me = ng(X), kind = by[0] === X && me >= 0.45 ? ["up", "逃げる線の目"] : by[0] !== X && ng(by[0]) >= 0.45 ? ["dn", "逃げない線の目（捲り・差し待ち）"] : ["fl", "どの線が逃げるか割れている"];
   const mk = P.r < -0.042 ? ["dn", "見送り寄り", "この2人は過去に、市場の見込みほど来ていない。同じ印のレースは2026年に、人気の2人の1・2着（売れている4点）を買うと回収72%（全体は78%）"]
     : P.r > 0.088 ? ["up", "市場の見込みより来やすい", "この2人は過去に、市場の見込みより来ている。同じ印のレースは2026年に回収84%（全体は78%）で、それでもプラスではない"] : null;
+  // 前と番手の力：得点の順位、番手の過去、この組み合わせの線がどうなったか
+  const rk = c => { const v = (ent[c] || {}).score || 0; return 1 + r.entries.filter(q => (q.score || 0) > v).length; }, rh = rk(h), rb = rk(b), sh = rh <= 2 ? 1 : 0, sb = rb <= 2 ? 0 : rb <= 4 ? 1 : 2, ST = NG_ST[sh][sb], hasSc = [h, b].every(c => (ent[c] || {}).score > 0);
+  const bp = z.bp || [], PWN = ["前が1着のとき、2着に続いた", "前と1・2着のとき、差して1着", "前が3着以下でも、2着以内"];
+  const two2 = !hasSc ? "" : `<div style="margin-top:10px"><b>③ 前の力と番手の力</b></div>
+    <div>前 <b>${nm(h)}</b> 得点${ent[h].score}（${rh}位）・番手 <b>${nm(b)}</b> 得点${ent[b].score}（${rb}位）＝<b>前が${sh ? "強い" : "並"}・番手が${["強い", "並", "弱い"][sb]}</b></div>
+    <table class="ngt"><tr><th>この組み合わせ</th><th>人気の2人で決着</th><th>前だけ1着</th><th>番手が1着</th></tr>${["逃げた", "逃げなかった"].map((t, i) => `<tr><td>${t}</td>${ST[i].slice(1).map(v => `<td>${v}%</td>`).join("")}</tr>`).join("")}</table>
+    ${bp.some(q => q[0]) ? `<table class="ngt"><tr><th>${nm(b)}の番手の力</th><th>過去</th><th>市場の見込み</th></tr>${bp.map((q, i) => q[0] ? `<tr><td>${PWN[i]}</td><td><b>${q[1]}/${q[0]}走</b></td><td>${q[2]}%</td></tr>` : "").join("")}</table>${bp.reduce((t, q) => t + q[0], 0) < 20 ? '<div class="s">番手を回った記録が少ないので、参考程度</div>' : ""}` : `<div class="s">${nm(b)}が番手を回った記録は無い</div>`}`;
+  const bs = z.bs || [[0, 0, 0], [0, 0, 0]], bn = bs[0][0] + bs[1][0];
   const row = (t, [n, k]) => `<tr><td>${t}</td><td>${n}走</td><td>${k}走</td><td><b>${n - k}走</b></td></tr>`;
   return `<div class="sec2"><h3>${T1}<span>${esc(srcOdds(F.o))}</span></h3><div class="mkt">
     <div><b>① どの線が逃げるか</b><span class="s">（残り1周を先頭で通る見込み。カマシも含む）</span></div>
     <div class="shd">${by.map(l => `<span>${no(l)} ${nm(l[0])}${l === X ? ' <span class="s">人気の線</span>' : ""}</span><span class="pbar"><i style="width:${pct(ng(l))}%"></i></span><span class="v">${pct(ng(l))}%</span>`).join("")}</div>
     <div style="margin-top:10px"><b>② 売れている目</b>　<b>${F.t3}</b>（${od[F.t3]}倍）＝${nm(h)}の線の「${SN[sell]}」<span class="cb ${kind[0]}">${kind[1]}</span></div>
     <div>${nm(h)}と${nm(b)}の1・2着で決まる見込み <b>${pct(P.ok)}%</b>${pct(P.ok) === pct(P.mk) ? "（市場と同じ）" : `（市場は${pct(P.mk)}%）`}${mk ? `<span class="cb ${mk[0]}">${mk[1]}</span>` : ""}</div>${mk ? `<div class="s">${mk[2]}</div>` : ""}
-    <div style="margin-top:10px"><b>③ ${nm(h)}の線が「${SN[sell]}」売れた過去 ${y ? y.n : 0}走</b></div>
+    ${two2}
+    <div style="margin-top:10px"><b>④ ${nm(h)}の線が「${SN[sell]}」売れた過去 ${y ? y.n : 0}走</b></div>
     ${y ? `<table class="ngt"><tr><th></th><th>走った</th><th>人気の2人で決着</th><th>来なかった</th></tr>${row("逃げた", y.r)}${row("逃げなかった", y.o)}${un ? row("分からない", [un, y.n - N - y.r[1] - y.o[1]]) : ""}</table>${N < 10 ? '<div class="s">記録が少ないので、全体の平均に寄せて計算している</div>' : ""}` : '<div class="s">同じ売れ方の記録が無いので、全体の平均で計算している</div>'}
     ${y2 ? `<div class="s">「${SN[1 - sell]}」売れたときは${y2.n}走のうち${y2.n - y2.c.reduce((a, x) => a + x, 0)}走が人気の2人で決着</div>` : ""}
+    ${bn ? `<div class="s">番手${nm(b)}が人気の線の番手だった${bn}走：${bs.map((q, i) => q[0] ? `${["逃げた", "逃げなかった"][i]}${q[0]}走は2人で決着${q[1]}走・番手が1着${q[2]}走` : "").filter(Boolean).join("、")}</div>` : ""}
     ${rc && rc.c != null ? `<div style="margin-top:8px"><b>結果（${wo}）：${rc.c ? HD[rc.c].replace(/（.*）$/, "") + "形で来なかった" : "人気の1・2着で決まった"}</b>${rc.a ? `。逃げたのは${nm(rc.a[0])}の線` : ""}</div>` : ""}
-    <div style="margin-top:10px"><b>④ 来なくなるなら何が原因か</b><span class="s">（見込みの高い順）</span></div>
+    <div style="margin-top:10px"><b>⑤ 来なくなるなら何が原因か</b><span class="s">（見込みの高い順）</span></div>
     ${ord.slice(0, 3).map(card).join("")}<details class="kzd"><summary>ほかの原因（${ord.slice(3).length}つ・合わせて${pct(ord.slice(3).reduce((a, c) => a + P.p[c], 0))}%）</summary>${ord.slice(3).map(card).join("")}</details>
     <details class="kzd"><summary>数字の見方</summary><div class="s">対象は2024年からの、${nm(h)}が先頭の線の取り分が40%以上で、1番人気の1・2着が先頭と番手だったレース${F.W < 0.4 ? `（今回は取り分${pct(F.W)}%で、人気の線としては弱め）` : ""}。「前から」は先頭→番手、「番手から」は番手→先頭の順で一番売れている形。<br>
       逃げる線の見込みは、2026年の約2.2万レースで実際とほぼ同じ。一番手が当たるのは約64%。<br>
+      前と番手の力の表は、得点の順位（1〜2位＝強い、番手は3〜4位＝並、5位以下＝弱い）で分けた2024年からの約6.1万レースの割合で、このレースの見込みではない。番手の力は、2車以上の線の番手だった全レースの記録。次にも続きやすいのは「差して1着」で、ほかの2つはあまり続かない。力の差は市場もほぼ織り込んでいる。<br>
       原因の見込みは、市場の見込み・逃げる見込み・同じ売れ方の過去から計算（2026年の約2万レースで実際とほぼ同じ）。<b>来なかったとき、一番手の原因が当たるのは約28%、三番手までで約60%</b>。<br>
       原因が当たっていれば、5点に入るのは平均で約半分。ただしAIの一番手の原因をそのまま買うと回収は約75%で、見込みが「合う」割合を超えていたレースでも良くならなかった（500組で回収41%）。自分の読みが「合う」割合より高いと思えるときの目安に使う。<br>
       薄い色の目は10〜300倍の外。レースの流れ（映像）があるのは2026年9月以降のS級だけで、ほかは公式記録と短評。</div></details></div></div>`;

@@ -25,6 +25,9 @@
                         "o": [[選手, 役割, 短評], …] 1〜3着, "h": [先頭の着, 短評], "b": [番手の選手, 着, 短評],
                         "vs": [今日の相手で一緒に走っていた選手], "f": 映像の流れがありそうなら1}]}},   原因ごとに2つまで
    "b": [今日の番手の選手が人気の線の番手で、前が1着だった数, そのうち2着を外した数, 外したときの短評の数, そのうち離れた・切れた],
+   "bs": [人気の線の番手で、その線が逃げたとき [走, 人気の2人で決着, 番手が1着], 逃げなかったとき [同]],
+   "bp": 番手の力（人気の線でなくても、2車以上の線の番手だった全レース）[[数, できた数, 市場の見込み%] × 3]
+         前が1着のとき2着に続いた／前と1・2着のとき差して1着／前が3着以下のとき2着以内,
    "e": [先頭が人気の線の先頭だった数, 来た数−市場の見込みの合計, 番手が人気の線の番手だった数, 同],
    "x": {別のラインの先頭（単騎も）の車番: [別の線で当たった数, そのうち相手が2着以内]},
    "r": {別のライン（2車以上）の先頭の車番: [人気の線を相手に逃げた数, 本人3着内, その番手3着内]}}
@@ -146,6 +149,45 @@ def role(x, c):
     return ("逃げた線の" if l is x["Z"] else "別の線の") + p
 
 
+def _odds2(r):
+    """3連単オッズから見た (1着の見込み {車番}, 1・2着の見込み {1着×10+2着})。オッズが足りなければ None"""
+    o = (r.get("odds") or {}).get("3連単") or {}
+    v, n = o.get("v") or [], o.get("n") or 0
+    if not 5 <= n <= 9 or len(v) != n * (n - 1) * (n - 2):
+        return None
+    _, first, pair, _ = _perm(n)
+    q = np.array([1 / x if x and x > 0 else 0.0 for x in v])
+    s = q.sum()
+    return (np.bincount(first, q, n + 1) / s, np.bincount(pair, q, 100) / s) if s else None
+
+
+def ban_obs(r):
+    """1レースの各ライン（2車以上）の番手の出来事 {番手の車番: [(力の番号, できたか, 市場の見込み), …]}。人気の線でなくても数える
+    0 前が1着のとき2着に続いたか   1 前と番手で1・2着のとき差して1着か   2 前が3着以下のとき2着以内に来たか"""
+    z = _odds2(r)
+    if not z:
+        return {}
+    p1, p2 = z
+    n = len(p1) - 1
+    rk = {y["car"]: int(y["rank"]) for y in r["result"] if str(y.get("rank")).isdigit()}
+    out = {}
+    for l in (r.get("line") or {}).get("lines") or []:
+        if len(l) < 2 or max(l[:2]) > n:
+            continue
+        h, b = l[:2]
+        rh, rb, hb, bh = rk.get(h, 9), rk.get(b, 9), p2[h * 10 + b], p2[b * 10 + h]
+        a = out.setdefault(b, [])
+        if rh == 1 and p1[h] > 0.02:
+            a.append((0, rb == 2, hb / p1[h]))
+        if {rh, rb} == {1, 2} and hb + bh > 0.005:
+            a.append((1, rb == 1, bh / (hb + bh)))
+        if rh > 2:
+            t = p1[h] + sum(p2[c * 10 + h] for c in range(1, n + 1))
+            if t < 0.98:
+                a.append((2, rb <= 2, (p1[b] - bh + sum(p2[c * 10 + b] for c in range(1, n + 1) if c != h)) / (1 - t)))
+    return out
+
+
 def _sei(n):
     return (n or "").split(" ")[0]
 
@@ -192,7 +234,7 @@ def _sell(a, riv):
             "m": {str(k): v for k, v in m.items() if v}, "ex": {str(k): v[:2] for k, v in ex.items()}}
 
 
-def view(ix, get, lines, ent, L):
+def view(ix, get, lines, ent, L, ban):
     """今日のライン L が人気になったときに見せる記録"""
     head, sec = ent[L[0]], ent[L[1]]
     riv = {l[0]: ent[l[0]] for l in lines if l is not L and l[0] in ent}
@@ -200,6 +242,14 @@ def view(ix, get, lines, ent, L):
     sb = [x for r in ix.get(sec, []) for x in [get(r)] if x and x["nm"][x["X"][1]] == sec]
     b = [x for x in sb if x["f"][0] == x["X"][0]]
     bm = [x["rs"].get(x["X"][1], "") for x in b if x["c"]]
+    bp = [[0, 0, 0.0] for _ in range(3)]
+    for r in ix.get(sec, []):
+        c = next((e["car"] for e in r["entries"] if e["name"] == sec), None)
+        for k, hit, p in ban(r).get(c, []):
+            bp[k][0] += 1
+            bp[k][1] += int(hit)
+            bp[k][2] += float(p)
+    side = lambda t: [sum(x["ran"] is t for x in sb), sum(x["ran"] is t and x["c"] == 0 for x in sb), sum(x["ran"] is t and x["f"][0] == x["X"][1] for x in sb)]
     meet, lead = {}, {}
     ids = {r["race_id"] for r in ix.get(head, [])}
     for c, name in riv.items():
@@ -228,12 +278,22 @@ def view(ix, get, lines, ent, L):
                 lead[str(c)] = z
     return {"s": [_sell([q for q in a if q[1]["s"] == k], riv) for k in (0, 1)],
             "b": [len(b), sum(bool(x["c"]) for x in b), sum(bool(t) for t in bm), sum(bool(HANARE.search(t)) for t in bm)], "x": meet, "r": lead,
+            "bs": [side(True), side(False)], "bp": [[n, k, round(100 * e / n)] if n else [0, 0, 0] for n, k, e in bp],
             "e": [len(a), round(sum(x["e"] for _, x in a), 2), len(sb), round(sum(x["e"] for x in sb), 2)]}
 
 
 def build(ix, todays):
     """ix: 選手名 → その選手が走った過去のレース（その日より前だけ・古い順）。→ {race_id: {先頭の車番: 記録}}"""
-    cache, out = {}, {}
+    cache, bans, out = {}, {}, {}
+
+    def ban(r):
+        k = r["race_id"]
+        if k not in bans:
+            try:
+                bans[k] = ban_obs(r)
+            except Exception:   # 記録の欠けたレースは使わない
+                bans[k] = {}
+        return bans[k]
 
     def get(r):
         k = r["race_id"]
@@ -253,7 +313,7 @@ def build(ix, todays):
             if len(L) < 2 or any(c not in ent for c in L):
                 continue
             try:
-                out.setdefault(r["race_id"], {})[str(L[0])] = view(ix, get, lines, ent, L)
+                out.setdefault(r["race_id"], {})[str(L[0])] = view(ix, get, lines, ent, L, ban)
             except Exception as e:   # 1つの失敗で全体を止めない
                 print(f"! 来なくなる原因の作成に失敗 {r['race_id']} {L} {type(e).__name__} {e}", flush=True)
     return out
