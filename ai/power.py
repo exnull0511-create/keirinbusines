@@ -65,6 +65,7 @@
                            "m"＝1 速い / 0 ふつう / -1 遅い。記録が5回に満たないと無し）,
                            "toku"（得点の中身。先頭・番手・単騎だけ。直近20走の "t"＝3着内, "f"＝そのうち流れ込み, "n"＝走った数,
                            "m"＝1 自分で取った / 0 どちらでもない / -1 流れ込み, "up"＝12走前からの得点の変化。3着内5回未満は無し）,
+                           "kz"（2車以上のラインの先頭だけ。その線が人気だったのに来なかったレースを4つの形に分けた記録。中身は ai/kuzure.py）,
                            "tochi"（当地＝今日と同じ場の過去2年の成績。ガールズも。今の開催の分は除く。"n"＝走った数, "c"＝[1着, 2着, 3着],
                            "x"＝落車・失格など, "r"＝普段（全部の場）の3着内率, "l"＝当地で最後に走った日））}}}
   "tenkai": {選手名: {役割: {"T": [実際3着内, 見込み, 回数], "F": [...]}}}   T＝ラインの先頭が主導権を取った、F＝取れなかった
@@ -77,7 +78,7 @@ import json
 from datetime import date as Date
 from pathlib import Path
 
-from . import lead
+from . import kuzure, lead
 
 KL, KS = 6.0, 32.0                      # 土台と今の強さの動く速さ
 W_RL, W_COND, W_SC = 1.651, 0.792, 10.615   # 1着の見込みの重み（100点あたり。得点は100点あたり）
@@ -292,8 +293,9 @@ def tochi_view(x, rid, d):
             "r": round(t3 / len(a), 3) if a else None, "l": h[-1][0] if h else None}
 
 
-def ratings(data, until):
-    """until より前の全レースから、選手ごとの土台・今の強さ・走った数と、展開別の成績を作る"""
+def ratings(data, until, ix=None):
+    """until より前の全レースから、選手ごとの土台・今の強さ・走った数と、展開別の成績を作る。
+    ix に辞書を渡すと、選手名 → 走ったレース（古い順）を入れて返す（ai/kuzure.py が使う）"""
     data = Path(data)
     races, allr, TC = [], [], {}
     for f in sorted((data / "races").glob("*/*.jsonl.gz")):
@@ -330,6 +332,9 @@ def ratings(data, until):
         mae_add(MF, r)
         toku_add(TK, r)
         lead.hist_add(LH, r)
+        if ix is not None:
+            for e in r.get("entries") or []:
+                ix.setdefault(e["name"], []).append(r)
     for dt, rid, es, r in races:
         m = len(es) - 1
         dl, ds = collections.Counter(), collections.Counter()
@@ -424,7 +429,8 @@ def _kc(e, K, LAST, r, today):
 
 def build(data, d, todays):
     """今日のレースの戦力と、出走選手の展開別成績を返す"""
-    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH, TK, TC = ratings(data, d.isoformat())
+    ix = {}
+    RL, RS, NR, ten, K, LAST, NG, AG, MF, LH, TK, TC = ratings(data, d.isoformat(), ix)
     try:   # 主導権の見込み。モデルが無い・その日より後の結果で学習したモデルしか無いときは付けない
         LM = lead.load(data, d)
     except Exception as e:
@@ -464,6 +470,13 @@ def build(data, d, todays):
                         power[r["race_id"]][str(c)]["lp"] = p
             except Exception as e:   # 1レースの失敗で全体を止めない
                 print(f"! 主導権の見込みに失敗 {r['race_id']} {e}", flush=True)
+    try:   # 人気の買い目が来なくなる形（ai/kuzure.py）。作れなくても、ほかの項目は出す
+        for rid, x in kuzure.build(ix, todays).items():
+            for c, v in x.items():
+                if c in power.get(rid, {}):
+                    power[rid][c]["kz"] = v
+    except Exception as e:
+        print(f"! 来なくなる形の作成に失敗 {type(e).__name__} {e}", flush=True)
     tk = {n: {role: {k: [v[0], round(v[1], 2), v[2]] for k, v in x.items()} for role, x in ten[n].items()} for n in names if n in ten}
     return power, tk
 
