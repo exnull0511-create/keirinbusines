@@ -29,6 +29,7 @@
       A級103%（同86〜120%）、チャレンジ66%（同43〜88%）。多くの形から一番良いものを選んだので、良く出すぎている。
   - 別の記録（2027-01-01 から）：急落 × 来やすい展開 × 人気の2人以外（kind "kyu"）。条件・形式・保存先は ai/kyu.py の説明を参照。
       買う時点が締切1分前ごろと3分前ごろの2通りで、集計は summary.json の "kyu"（ほかの記録と回収の数え方が違うので "rules" には入れない）。
+  - 別の記録（2027-01-02 から）：線ごとの作戦の目（kind "saku"）。条件・形式・保存先は ai/sakusen.py の説明を参照。集計は summary.json の "saku"。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -46,7 +47,7 @@
        "share"（この折り返しの見込み）, "nob"（想定の線の先頭が主導権を取れなかったか）ほかは同じ形
      単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
   paper_stack/summary.json
-     {"updated_at", "from", "to", "kyu"（ai/kyu.py の説明を参照）, "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
+     {"updated_at", "from", "to", "kyu"（ai/kyu.py の説明を参照）, "saku"（ai/sakusen.py の説明を参照）, "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
         "all": {"pts", "ret", "roi", "hits"}, "ana": {...}, "dutch": {"roi"}, "months": {YYYY-MM: {"races", "all_roi", "ana_roi"}}}}}
 """
 import argparse
@@ -57,7 +58,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ai import kyu
+from ai import kyu, sakusen
 
 BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
 SHARE_MIN = 0.35
@@ -413,6 +414,7 @@ def main(argv=None):
     outdir.mkdir(parents=True, exist_ok=True)
     allrows = []
     types = kyu.load_types(a.data)
+    saku = sakusen.load_table(a.data)
     done = []   # 結果が出ている日
     for d in days:
         rows = []
@@ -453,6 +455,12 @@ def main(argv=None):
                     rows.append(x)
             except Exception as e:
                 print(f"! 急落の判定に失敗 {f.name} {e}", flush=True)
+            try:
+                x = sakusen.row(r, f, saku, power.get(r["race_id"]) or {}) if saku else None
+                if x:
+                    rows.append(x)
+            except Exception as e:
+                print(f"! 作戦の目の判定に失敗 {f.name} {e}", flush=True)
         if any(r["date"] == d for r in races.values()):
             done.append(d)
         if rows:
@@ -461,7 +469,7 @@ def main(argv=None):
     summ = {"updated_at": datetime.now(JST).isoformat(timespec="seconds"),
             "from": allrows[0]["date"] if allrows else None, "to": allrows[-1]["date"] if allrows else None,
             "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
-            "kyu": kyu.summary(allrows, done) if types else None, "rules": summarize(allrows)}
+            "kyu": kyu.summary(allrows, done) if types else None, "saku": sakusen.summary(allrows) if saku else None, "rules": summarize(allrows)}
     (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
     for nm, s in summ["rules"].items():
         print(f"{nm:18} {s['races']:4d}件 的中{s['hit']:3d}（見込み{s['exp']}）"

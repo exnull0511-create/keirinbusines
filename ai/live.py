@@ -62,7 +62,7 @@ def write_live(data, d, meta, todays, score=True):
                      "grade": r.get("grade"), "start_time": r.get("start_time"), "close_time": r.get("close_time"),
                      "finished": bool(r["result"]), "fetched_at": now,
                      "entries": [{k: e.get(k) for k in ("car", "name", "mark", "comment", "score", "class", "style", "pref", "term", "age", "S", "B", "nige", "makuri")} for e in r["entries"]],
-                     "url": r["url"],
+                     "url": r["url"], "advance_rule": r.get("advance_rule") or "",   # 勝ち上がり条件（画面の「線ごとの作戦」で使う）
                      "lines": r["line"]["lines"], "tactics": r["line"]["tactics"],
                      "n": (r["odds"].get("3連単") or {}).get("n", len(r["entries"])), "odds": (r["odds"].get("3連単") or {}).get("v", []), "ai": s,
                      **({"odds_src": r["odds_src"]} if r.get("odds_src") else {}),

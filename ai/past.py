@@ -42,7 +42,13 @@ def preclose(data: Path, d: date, rid: str, n: int):
 def patch_odds(data: Path, d: date, lv: Path) -> str:
     """監視が作った出走表（朝のオッズ）を、締切2〜5分前のオッズの記録に差し替える（odds_src が無いレースだけ）"""
     T = json.loads(gzip.open(lv, "rt", encoding="utf-8").read())
-    k = 0
+    k = rk = 0
+    if any("advance_rule" not in r for r in T.get("races", [])):   # 2027-01-01 より前に作った出走表には勝ち上がり条件が無いので足す
+        rule = {r["race_id"]: r.get("advance_rule") or "" for r in load_day(data, d)}
+        for r in T["races"]:
+            if "advance_rule" not in r and r["race_id"] in rule:
+                r["advance_rule"] = rule[r["race_id"]]
+                rk += 1
     for r in T.get("races", []):
         if r.get("odds_src"):
             continue
@@ -53,11 +59,11 @@ def patch_odds(data: Path, d: date, lv: Path) -> str:
         else:
             r["odds_src"] = "朝のオッズ"
         k += 1
-    if not k:
+    if not k and not rk:
         return "済"
     with gzip.open(lv, "wt", encoding="utf-8") as f:
         json.dump(T, f, ensure_ascii=False)
-    return f"済（オッズを差し替え {k}レース）"
+    return f"済（オッズを差し替え {k}レース、勝ち上がり条件を追加 {rk}レース）"
 
 
 def one(data: Path, d: date, redo: bool):

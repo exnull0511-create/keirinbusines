@@ -89,6 +89,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .kt{margin-top:8px;padding:8px 10px;border-left:4px solid #3f6fb5;background:rgba(63,111,181,.08);border-radius:0 6px 6px 0;font-size:13px;line-height:1.65}.kt.hit{border-left-color:#c0472f;background:rgba(192,71,47,.1)}.kth{display:flex;gap:6px;font-size:14.5px;line-height:1.5}.kt .fmc{margin-top:6px}.kte{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65}.ngt{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px}.ngt th,.ngt td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:right}.ngt th:first-child,.ngt td:first-child{text-align:left}.kzr{margin-top:4px;font-size:12.5px;line-height:1.6}.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzd{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:6px}.kzd summary{cursor:pointer;font-size:12.5px;font-weight:700}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
+.skh{flex-wrap:wrap;justify-content:space-between}.skh>span{white-space:nowrap}.skh>span:last-child{font-size:13px}.skt{margin-top:6px}.skr{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:12.5px;line-height:1.45}.skr .fc{flex:0 0 62px}
 .kyq .kqi,.kyq .kqf{border-top:1px solid var(--line);padding:8px 0;margin-top:8px}.kyq .kqi{cursor:pointer}.kqh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.kyq.on{border:2px solid var(--warn)}.kqg{margin-left:auto;color:var(--acc);font-size:12px}.kyq details{margin-top:8px}
 .kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
@@ -509,6 +510,8 @@ let D = {}, T = null, A = null, M = null;
 fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { A = j; drawToday(); }).catch(() => {});
 // 売れ方のパターンごとの展開の実績（ai/tenkai_stats.py が毎朝作る）
 let TSTAT = null;
+let SAKU = null;   // 線ごとの作戦の表（ai/sakusen.py が作る。固定）
+fetch(RAW + "models/sakusen.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { SAKU = j; if (T) drawToday(); }).catch(() => {});
 fetch(RAW + "assist/tenkai_stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { TSTAT = j; if (T) drawToday(); }).catch(() => {});
 let RES = {};
 // 急落×来やすい展開の目。監視が締切3〜4分前に判定して、すぐ保存する（翌朝の記録 ai/kyu.py と同じ計算。S級は LINE にも送る）
@@ -774,10 +777,30 @@ async function settle(bets) {
   }
 }
 // 急落×来やすい展開の記録（ai/kyu.py。買わずに記録だけ・推奨ではない）。毎朝の収集のあとに前日分が加わる
+// 毎朝の記録のまとめ（急落と作戦の2つの枠で使う。続けて読むときは1回で済ませる）
+let PSUM = null;
+function paperSum() {
+  if (!PSUM || Date.now() - PSUM.t > 10000) PSUM = {t: Date.now(), p: fetch(RAW + "paper_stack/summary.json?t=" + Date.now()).then(r => { if (!r.ok) throw Error("状態" + r.status); return r.json(); })};
+  return PSUM.p;
+}
+// 線ごとの作戦の目の記録（ai/sakusen.py。買わずに記録だけ・推奨ではない）
+async function sakuCard() {
+  const box = b => `<div class="card"><b>線ごとの作戦の目の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
+  let K;
+  try { K = (await paperSum()).saku; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
+  const why = `<p class="note">レース画面の「線ごとの作戦」に出る目（線ごとに3点、10〜300倍）を、締切3分前のオッズで全部買ったとしたら。選び方は2027/1/1に固定。</p>`;
+  if (!K || !K.real) return box(why + `<p class="note">${K === null ? "選び方の表が読めないため、記録が止まっています" : "最初の記録は 1/3 の朝に出ます"}</p>`);
+  const R = K.real, P = K.past, row = (t, x) => `<tr><td>${t}</td><td>${x.pts}</td><td>${x.hits}（${x.exp}）</td><td>${x.even == null ? "－" : x.even + "%"}${x.lo != null ? `<small>（${x.lo}〜${x.hi}）</small>` : ""}</td></tr>`;
+  const tb = x => `<table class="bt"><tr><th></th><th>点数</th><th>当たり（見込み）</th><th>回収（偶然の幅）</th></tr>${row("全部", x.all)}${row("　逃げた線の目だけ", x.led)}${row("　逃げなかった線の目だけ", x.non)}${row("　S級だけ", x.S)}${row("比べる用：10倍以上で売れている順に同じ点数", x.ctl)}</table>`;
+  return box(why + (R.races ? `<div class="s">1/2から${R.races}レース</div>${tb(R)}
+    ${R.list.length ? `<details><summary>当たった目（新しい${R.list.length}本）</summary><div class="s">${R.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍`).join("<br>")}</div></details>` : ""}` : `<p class="note">最初の記録は 1/3 の朝に出ます</p>`) +
+    (P && P.races ? `<details><summary>それより前（${P.races}レース・参考）</summary>${tb(P)}<p class="note">選び方を作るのに使った日を含むので、良く出やすい。</p></details>` : "") +
+    `<p class="note">「逃げた線の目だけ」は、逃げる線の読みが全部当たったときの成績。回収は、どの目が当たっても払戻が同じになる買い方。当たりが5本になるまで偶然の幅は出ません。</p>`);
+}
 async function kyuCard() {
   const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
   let K;
-  try { const r = await fetch(RAW + "paper_stack/summary.json?t=" + Date.now()); if (!r.ok) throw Error("状態" + r.status); K = (await r.json()).kyu; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
+  try { K = (await paperSum()).kyu; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
   const why = `<p class="note">締切10分前より2割以上オッズが下がった目のうち、過去に市場の見込みより来ていた展開の目（人気の2人の1・2着は除く、10〜300倍）。条件は2027/1/1に固定。</p>`;
   if (!K || !K.real) return box(why + `<p class="note">${K === null ? "条件の一覧が読めないため、記録が止まっています" : "最初の記録は 1/2 の朝に出ます"}</p>`);
   const R = K.real, P = K.past, row = (t, x) => `<tr><td>${t}</td><td>${x.pts}</td><td>${x.hits}（${x.exp}）</td><td>${x.even == null ? "－" : x.even + "%"}${x.lo != null ? `<small>（${x.lo}〜${x.hi}）</small>` : ""}</td></tr>`;
@@ -795,7 +818,7 @@ async function loadMine() {
   el.innerHTML = '<p class="note">読み込み中…</p>';
   let bets;
   try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
-  const [kyu] = await Promise.all([kyuCard(), settle(bets), loadYomi().then(ySettleAll)]);
+  const [kyu, saku] = await Promise.all([kyuCard(), sakuCard(), settle(bets), loadYomi().then(ySettleAll)]);
   const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
@@ -807,7 +830,7 @@ async function loadMine() {
   el.innerHTML = `${yomiCard()}<div class="card"><b>買い目の成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
-    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${kyu}${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${saku}${kyu}${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
 }
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};
@@ -1331,7 +1354,7 @@ function raceView(r) {
       <div class="s">${esc(normPref(e.pref))} ${esc(tac[c] || e.style || "")}</div>${powerRow(r, c)}${tochiRow(r, c)}${meetHtml(e.name, x)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${brief(x)}${h2hHtml(r, c, ent)}${x ? card(e.name, x, {bare: true}) : '<p class="note">この選手は直近の分析記録がありません。</p>'}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
   flowHtml(r, lp, ent);   // 画面には出さず、展開ボードの置き直しボタン用に隊列の候補だけ作る
-  return resultHtml(r, ent) + nar + nigeHtml(r, ent) + kuzureHtml(r, ent) + shudoHtml(r, ent) + riders +
+  return resultHtml(r, ent) + nar + nigeHtml(r, ent) + sakuHtml(r, ent) + kuzureHtml(r, ent) + shudoHtml(r, ent) + riders +
     `<details class="sec2 odd"><summary><h3>オッズ・市場の展開・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${marketTenkai(r, ent)}${betPanel(r)}</details>`;
 }
 // ひと目：主な作戦（映像の全期間）と、仕掛けるタイミング・位置
@@ -1460,7 +1483,7 @@ function raceViewA(r, ent, lp, nar, sp, stop, tac) {
       <div class="hide kbox">${l.length > 1 && l[0] === c ? lineHtml(l.map(k => [k, (ent[k] || {}).name, (ent[k] || {}).pref]), r.venue, null) + l.slice(1).map((k, i) => pairHtml(r, l[i], k)).join("") : ""}
       <div class="s">${esc(normPref(e.pref))}${e.comment ? "　コメント「" + esc(e.comment) + "」" : ""}</div>${tochiRow(r, c)}${meetHtml(e.name, null)}${startLine(e.name, c, sp[c], String(c) === String(stop))}${h2hHtml(r, c, ent)}</div>`;
   }).join("") + "</div>").join("") + `</div>`;
-  return resultHtml(r, ent) + nar + nigeHtml(r, ent) + kuzureHtml(r, ent) +
+  return resultHtml(r, ent) + nar + nigeHtml(r, ent) + sakuHtml(r, ent) + kuzureHtml(r, ent) +
     `<div class="sec2 mk1"><h3>市場が見ている展開<span>3連単オッズから逆算</span></h3>${lineWin(r, ent)}${marketTenkai(r, ent)}</div>` +
     leadSec + riders +
     `<details class="sec2 odd"><summary><h3>オッズの動き・買い目の採点<span>タップで開く</span></h3></summary>${movesHtml(r, ent)}${betPanel(r)}</details>`;
@@ -1813,6 +1836,80 @@ function kzHit(h, lv, cn) {
   const [w, mw, t, mt] = h[lv[0]];
   return `<div class="kzr">この印の過去の結果${cn ? `（${cn}）` : ""}：1着がこの線 <b>${w}%</b>（市場${mw}%）・1・2着がこの2人 <b>${t}%</b>（市場${mt}%）
     <div class="s">${lv[0] === "up" ? "市場の見込みより少し多く、想定どおりに決まる" : `「${lv[1]}」でも${w >= 58 ? "6割以上" : "約半分"}はこの線が勝つ。市場もほぼ同じ見方なので、印だけで穴は買わない`}</div></div>`;
+}
+// 線ごとの作戦：目的（何着まで上がれるか）→ 先頭の作戦 → 番手の立場 → その線が逃げたときの目。表と計算は ai/sakusen.py と同じ（変えるときは両方直す）
+function skNeed(rule) {
+  const a = (rule || "").normalize("NFKC").split("、")[0].split("は")[0], m = a.match(/^1着(?:~|〜|-)(\d)着/);
+  return m ? +m[1] : /^1着/.test(a) ? 1 : null;
+}
+function skGoal(r) {
+  const t = r.race_type || "", k = skNeed(r.advance_rule);
+  if (t.endsWith("決勝") && !t.includes("準")) return t.includes("S級") || ((r.entries[0] || {}).class || "").startsWith("S") ? 4 : 5;
+  return k == null ? 0 : Math.min(k, 3);
+}
+function skLines(r) {
+  const t = r.race_type || "", n = r.entries.length, L = (r.lines || []).filter(l => l && l.length);
+  if (t.includes("ガールズ") || t.includes("L級") || n < 5 || n > 9 || [...L.flat()].sort((a, b) => a - b).join() !== r.entries.map((_, i) => i + 1).join()) return null;
+  return L.filter(l => l.length > 1).length >= 2 ? L : null;
+}
+// L[xi] の線が逃げたときに強かった形の目を3つ（10〜300倍）→ [[1着, 2着, 3着], オッズ]
+function skTop(L, n, v, xi, g) {
+  const w = Array(n + 1).fill(0), all = []; let i = 0;
+  for (let a = 1; a <= n; a++) for (let b = 1; b <= n; b++) for (let c = 1; c <= n; c++) if (a !== b && b !== c && a !== c) {
+    const o = v[i++] || 0;
+    if (o > 0) w[a] += 1 / o;
+    if (o >= 10 && o <= 300) all.push([a, b, c, o, i]);
+  }
+  const s = L.map(l => l.reduce((t, c) => t + w[c], 0)), by = L.map((_, k) => k).sort((a, b) => s[b] - s[a]), rk = {[xi]: 0}, role = [], lk = [], lid = [];
+  by.filter(k => k !== xi).forEach((k, j) => { rk[k] = Math.min(j + 1, 2); });
+  L.forEach((l, k) => l.forEach((c, j) => { role[c] = l.length === 1 ? 3 : Math.min(j, 2); lk[c] = rk[k]; lid[c] = k; }));
+  const xr = Math.min(by.indexOf(xi), 2), u = c => role[c] * 3 + lk[c];
+  return all.map(([a, b, c, o, j]) => {
+    const same = +(lid[a] === lid[b]), s2 = lid[c] === lid[a] ? 0 : lid[c] === lid[b] ? 1 : 2, f = (((u(a) * 12 + u(b)) * 2 + same) * 36 + u(c) * 3 + s2) * 3 + xr;
+    const co = ((role[a] * 2 + (lk[a] === 0)) * 8 + role[b] * 2 + (lk[b] === 0)) * 2 + same, e = SAKU.e[f];
+    return {k: [a, b, c], o, j, p: (e == null ? SAKU.b : e) * SAKU.g[co * 6 + g]};
+  }).sort((x, y) => y.p - x.p || x.o - y.o || x.j - y.j).slice(0, 3);
+}
+function sakuHtml(r, ent) {
+  const L = SAKU && A && A.power ? skLines(r) : null;
+  if (!L) return "";
+  const PW = A.power[r.race_id] || {}, o = curOdds(r), n = r.entries.length, g = skGoal(r), K = skNeed(r.advance_rule), fin = g > 3, rule = r.advance_rule;
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), no = l => l.map(c => `<span class="no">${c}</span>`).join(""), pct = x => Math.round(x * 100), sc = c => (ent[c] || {}).score || 0;
+  const B = l => (ent[l[0]] || {}).B || 0, tb = L.reduce((a, l) => a + B(l) + 2, 0);   // 逃げる見込みは「どの線が逃げるか」（nigeHtml）と同じ式
+  const q = L.map(l => { const p = (PW[l[0]] || {}).lp; return p != null ? p : l.length === 1 ? 0.02 : (B(l) + 2) / tb; }), Q = q.reduce((a, b) => a + b, 0), P = q.map(x => x / Q);
+  const by = L.map((_, i) => i).filter(i => L[i].length > 1).sort((a, b) => P[b] - P[a]), pick = by.filter(i => P[i] >= 0.15).slice(0, 3), rank = c => 1 + r.entries.filter(x => (x.score || 0) > sc(c)).length;
+  const RX = RES[r.race_id], ro = RX && RX.order && RX.order.length >= 3 ? RX.order : null, wo = ro ? ro.slice(0, 3).map(x => x.car).join("-") : null, Bs = ro ? ro.filter(x => (x.sb || "").includes("B")) : [], led = Bs.length === 1 ? Bs[0].car : null;
+  const tac = r.tactics || {}, od = x => x >= 100 ? Math.round(x) : x, lid = {}; L.forEach((l, i) => l.forEach((c, j) => { lid[c] = [i, j]; }));
+  const who = (c, xi) => { const [i, j] = lid[c], l = L[i]; return l.length === 1 ? `単騎の${nm(c)}` : i === xi ? (j ? `${j === 1 ? "番手" : j + 1 + "番手"}の${nm(c)}` : `逃げた${nm(c)}`) : j ? `${nm(l[0])}の線の${j === 1 ? "番手" : j + 1 + "番手"}・${nm(c)}` : `別の線の先頭・${nm(c)}`; };
+  const story = ([a, b, c], xi) => { const [i, j] = lid[a], l = L[i];
+    return (i === xi ? (j === 0 ? `${nm(a)}が逃げ切り` : `${who(a, xi)}が差して1着`) : l.length === 1 || j ? `${who(a, xi)}が1着` : `${nm(a)}が捲って1着`) + `、2着 ${who(b, xi)}、3着 ${who(c, xi)}`; };
+  const unk = !fin && K == null && (rule == null || rule !== "");   // 条件が届いていない・読めない（「決まりが無い」とは分ける）
+  const head = fin ? ["優勝だけ", "（決勝なので、次の勝ち上がりは無い）"] : K != null ? [K === 1 ? "1着だけ" : `${K}着まで`, "に入れば、必ず次へ上がれる"]
+    : rule == null ? ["まだ分からない", "（勝ち上がり条件が届いていない）"] : rule ? ["読み取れない", "（下の文から、何着までかを読み取れない）"] : ["懸かっていない", "（何着までに入れば上がれる、という決まりが無いレース）"];
+  const X3 = (w, [z, ok], cnt) => !unk && ok && cnt >= 1000 ? `${w}は、市場の見込みの<b>${z.toFixed(2)}倍</b>` : "";
+  const card = i => {
+    const l = L[i], [h, b] = l, p = P[i], dif = sc(h) && sc(b) ? Math.round((sc(b) - sc(h)) * 10) / 10 : null, up = dif != null && dif >= 1.5, e = ent[h] || {};
+    const [cnt, z] = SAKU.line[g][p < 0.25 ? 0 : p < 0.45 ? 1 : 2][+up], rh = rank(h), can = fin || K == null ? null : Math.min(K, l.length);
+    const t1 = can == null ? (sc(h) ? `${nm(h)}は得点${rh}位` : "") : `${can === l.length ? `${l.length}人とも上がれる` : `${l.length}人のうち上がれるのは${can}人まで`}${sc(h) ? `。${nm(h)}は得点${rh}位で、力どおりなら${rh <= K ? "届く" : "届かない"}` : ""}`;
+    const t2 = [`${p >= 0.45 ? "逃げるのが本線" : p >= 0.25 ? "逃げと捲りの両にらみ" : "捲りか差しに回る側"}（記者の予想「${esc(tac[h] || tac[String(h)] || "なし")}」、直近の決まり手は逃げ${e.nige || 0}・捲り${e.makuri || 0}）`,
+      [X3(`${nm(b)}を連れて2人で決まる形`, z[0], cnt), X3("自分だけ1着に残る形", z[1], cnt)].filter(Boolean).join("、") || (unk ? "" : "番手を連れて行くか自分だけかは、市場の見込みどおり")].filter(Boolean).join("。");
+    const t3 = [(unk ? "" : fin ? `優勝するには、${nm(h)}を差すしかない` : K == null ? "着順の決まりが無いので、差しに行くかは本人しだい" : K === 1 ? `上がれるのは1着だけなので、${nm(h)}を差さないと届かない` : `${nm(h)}が1着なら、2着に付いて行けば上がれる（無理に差さなくてよい）`),
+      dif != null ? `得点は前より${dif > 0 ? `${dif}点上${up ? "（格上）" : ""}` : dif < 0 ? `${-dif}点下` : "同じ"}` : "", X3(`${nm(b)}の1着`, z[2], cnt)].filter(Boolean).join("。");
+    const ob = SAKU.out[p < 0.3 ? 0 : p < 0.45 ? 1 : p < 0.6 ? 2 : 3], need = Math.ceil(100 * (100 - ob.z) / (ob.a - ob.z)), ts = o && pick.includes(i) ? skTop(L, n, o.v, i, g) : [];
+    const t4 = !pick.includes(i) ? `<div class="s">逃げる見込みが15%より低いので、目は出さない</div>` : !ts.length ? `<div class="s">${o ? "10〜300倍の目が無い" : "オッズが出たら、ここに目を出す"}</div>` :
+      `<div class="skt"><b>${nm(h)}が逃げたら</b>${ts.map(x => { const k = x.k.join("-"); return `<div class="skr"><span class="fc${k === wo ? " win" : ""}"><b>${k}</b><small>${od(x.o)}倍</small></span><span>${story(x.k, i)}</span></div>`; }).join("")}
+        <div class="s">この3点が合うのは、「${nm(h)}が逃げる」という読みが <b>${need}%以上</b> 当たるとき（画面の見込みは${pct(p)}%）</div></div>`;
+    return `<div class="kt${led === h ? " hit" : ""}"><div class="kth skh"><span>${no(l)}<b>${nm(h)}の線</b></span><span>${led === h ? '<span class="cb dn">逃げた</span> ' : ""}逃げる見込み <b>${pct(p)}%</b></span></div>
+      ${t1 ? `<div><b>目的</b>　${t1}</div>` : ""}<div><b>先頭</b>　${t2}</div>${t3 ? `<div><b>番手</b>　${t3}</div>` : ""}${t4}</div>`;
+  };
+  const solo = L.filter(l => l.length === 1).map(l => `${no(l)} ${nm(l[0])}${sc(l[0]) ? `（得点${rank(l[0])}位）` : ""}`).join("　"), ou = SAKU.out;
+  return `<div class="sec2"><h3>線ごとの作戦<span>${o ? esc(srcOdds(o)) : "オッズ待ち"}</span></h3><div class="mkt">
+    <div><b>このレースの目的：${head[0]}</b>${head[1]}</div>${rule ? `<div class="s">${esc(rule)}</div>` : ""}
+    ${by.map(card).join("")}${solo ? `<div style="margin-top:8px"><b>単騎</b>　${solo}</div>` : ""}
+    <div class="s" style="margin-top:8px">推奨ではなく、買わずに記録して確かめている途中です。どの線が逃げるかは、自分の読みで選んでください。</div>
+    <details class="kzd"><summary>数字の見方</summary><div class="s">「市場の見込みの何倍」は、目的・逃げる見込み・番手が格上かが同じ線の2024〜2026年の実績（売れ方の偏りは直してある）。2年分と翌年で同じ向きに5%以上ずれていて、1,000線以上あるものだけ出している。目的が直接の原因かどうかまでは分からない。<br>
+      目は、その線が実際に逃げたレースで、オッズの割によく来ていた形の上位3点（10〜300倍）。過去の年だけで選んで2025・2026年で試した回収は、逃げる見込みが30%未満・45%未満・60%未満・それ以上の順に、<b>逃げたとき ${ou.map(x => x.a + "%").join("・")}</b>、逃げなかったとき ${ou.map(x => x.z + "%").join("・")}、合わせて ${ou.map(x => x.all + "%").join("・")}。つまり<b>画面の見込みどおりに買い続けると負ける</b>。売れている順に3点買うと74〜77%。<br>
+      当たるのは、逃げた線の3点で約8%。確定オッズで試した数字なので、締切前に買うとこれより少し下がる。目的（何着まで）を足しても、目の選び方はほとんど良くならなかった。</div></details></div></div>`;
 }
 function kuzureHtml(r, ent) {
   const F = A && A.power ? favLine(r) : null;
