@@ -18,7 +18,7 @@
 LINE の通知（2027-01-01 に Shotaさんの依頼で追加）
   監視（collector/watch.py）が、締切4.1〜2.5分前の最初の記録で live() を呼び、条件に合う目があれば LINE に1レース1通送る
   （過去41日では b3 の記録と同じ目になる）。送る範囲は odds-watch.yml の KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。
-  送っても送らなくても、判定した目は paper_stack/line/YYYY-MM-DD.jsonl に締切前に残す：{"race_id", "label", "cls", "at", "min", "t", "line"（送る対象か）, "sent"（送れたか）}
+  送っても送らなくても、判定した目は paper_stack/line/YYYY-MM-DD.jsonl に締切前に残し、予想アシスト（docs/assist.html の loadKyu）が全部の級の分を出す：{"race_id", "label", "cls", "at", "min", "t", "line"（送る対象か）, "sent"（送れたか）}
 
 使い方
   python -m ai.kyu types --data data   # 展の一覧を作る（1回だけ。期間が決まっているので、作り直しても同じになる）

@@ -35,7 +35,7 @@ AIの採点
 LINE の通知（急落×来やすい展開。条件は ai/kyu.py）
   締切4.1〜2.5分前の最初の記録で判定し、条件に合う目があれば LINE に1レース1通送る（collector/notify_line.py）。
   送る範囲は環境変数 KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。LINE の設定が無ければ判定を残すだけ。
-  判定は DIR/paper_stack/line/YYYY-MM-DD.jsonl に残す。送信は裏で行い、失敗してもオッズの記録は止めない。
+  判定は LINE に送らない級の分も DIR/paper_stack/line/YYYY-MM-DD.jsonl に書き、すぐ data ブランチへ送る（予想アシストが30秒ごとに読んで、締切前に出す）。送信は裏で行い、失敗してもオッズの記録は止めない。
 
 状態の保存: DIR/health/watch_status.json（今どのレースを見ているか、取得件数など。ダッシュボード用）
 時間切れ（GitHubの1回の上限。ジョブ開始からの分数で数える）・夜の待機の終わりには /tmp/odds_watch_continue を作り、
@@ -450,14 +450,18 @@ def notify_kyu(data, d, rid, x, r, f, mins):
         rec = {"race_id": rid, "label": x["label"], "cls": cls, "at": now_jst().isoformat(timespec="seconds"), "min": round(mins, 2), "t": t,
                "line": mode == "all" or (mode == "S" and cls == "S"), "sent": False}
 
+        if not rec["line"]:   # LINE に送らない目（A級など）は、予想アシストに出すだけ
+            _KYU["done"].append(rec)
+            print(now_jst().strftime("%H:%M"), "急落×来やすい展開", x["label"], len(t), "点（予想アシストに出す）", flush=True)
+            return
+
         def _send():   # LINE が遅くてもオッズの取得を待たせないよう、裏で送る
             try:
-                if rec["line"]:
-                    rec["sent"] = notify_line.send(kyu.message(x["label"], x["close"].strftime("%H:%M"), mins, t))
+                rec["sent"] = notify_line.send(kyu.message(x["label"], x["close"].strftime("%H:%M"), mins, t))
             except Exception as e:
                 print("  ! 急落の通知に失敗", rid, type(e).__name__, flush=True)
             _KYU["done"].append(rec)
-            print(now_jst().strftime("%H:%M"), "急落×来やすい展開", x["label"], len(t), "点", "LINEに送信" if rec["sent"] else "（送信なし）", flush=True)
+            print(now_jst().strftime("%H:%M"), "急落×来やすい展開", x["label"], len(t), "点", "LINEに送信" if rec["sent"] else "（LINEに送れず）", flush=True)
         th = threading.Thread(target=_send, daemon=True)
         _KYU["threads"].append(th)
         th.start()
@@ -466,7 +470,9 @@ def notify_kyu(data, d, rid, x, r, f, mins):
 
 
 def write_kyu(data, d, wait=0):
-    """判定した目をファイルに残す。data への書き込みは本体だけで行う（裏で書くと、data ブランチへの保存とぶつかるため）。wait＝送信中の分を最大何秒待つか"""
+    """判定した目をファイルに残す。data への書き込みは本体だけで行う（裏で書くと、data ブランチへの保存とぶつかるため）。wait＝送信中の分を最大何秒待つか。
+    新しく書いたら True（予想アシストに締切前に出すため、3分おきの保存を待たずにすぐ data ブランチへ送る）"""
+    new = False
     try:
         for th in _KYU["threads"] if wait else ():
             th.join(wait)
@@ -476,8 +482,10 @@ def write_kyu(data, d, wait=0):
             with open(log, "a", encoding="utf-8") as f:
                 while _KYU["done"]:
                     f.write(json.dumps(_KYU["done"].pop(0), ensure_ascii=False) + "\n")
+                    new = True
     except Exception as e:
         print("  ! 急落の判定の保存に失敗", e, flush=True)
+    return new
 
 
 def main(argv=None):
@@ -752,8 +760,8 @@ def main(argv=None):
         if not a.no_push and time.time() - last_health >= 1800:
             subprocess.run("gh workflow run health.yml --ref main", shell=True)
             last_health = time.time()
-        write_kyu(a.data, d)
-        if not a.no_push and (time.time() - last_push) / 60 >= a.push_every:
+        new = write_kyu(a.data, d)
+        if not a.no_push and (new or (time.time() - last_push) / 60 >= a.push_every):
             write_moves(a.data, todo)
             write_results(a.data, d, todo)
             push("odds watch")

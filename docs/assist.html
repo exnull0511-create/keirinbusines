@@ -89,6 +89,8 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .kt{margin-top:8px;padding:8px 10px;border-left:4px solid #3f6fb5;background:rgba(63,111,181,.08);border-radius:0 6px 6px 0;font-size:13px;line-height:1.65}.kt.hit{border-left-color:#c0472f;background:rgba(192,71,47,.1)}.kth{display:flex;gap:6px;font-size:14.5px;line-height:1.5}.kt .fmc{margin-top:6px}.kte{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65}.ngt{width:100%;border-collapse:collapse;margin-top:6px;font-size:12.5px}.ngt th,.ngt td{border-bottom:1px solid var(--line);padding:3px 6px;text-align:right}.ngt th:first-child,.ngt td:first-child{text-align:left}.kzr{margin-top:4px;font-size:12.5px;line-height:1.6}.cb.up{background:#c0472f}.cb.dn{background:#3f6fb5}.cb.fl{background:#888}.kzd{margin-top:6px;padding:6px 10px;border:1px solid var(--line);border-radius:6px}.kzd summary{cursor:pointer;font-size:12.5px;font-weight:700}.kzh{margin-top:6px;padding:8px 10px;border-left:4px solid #c0472f;background:rgba(192,71,47,.09);border-radius:6px}.cb.nb{background:#8a5a14}
 .lineinfo{font-size:12px;margin-top:3px;padding:4px 8px;border-radius:6px;background:var(--bg)}.lineinfo b{color:var(--acc)}
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
+.kyq .kqi,.kyq .kqf{border-top:1px solid var(--line);padding:8px 0;margin-top:8px}.kyq .kqi{cursor:pointer}.kqh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.kyq.on{border:2px solid var(--warn)}.kqg{margin-left:auto;color:var(--acc);font-size:12px}.kyq details{margin-top:8px}
+.kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
 .vc{display:flex;align-items:center;gap:12px;cursor:pointer;padding:14px}.vl{width:88px;text-align:center}.vn{font-size:20px;font-weight:800}
 .vr{flex:1}.rn{font-size:24px;font-weight:800;line-height:1.1}.vx{font-size:26px;color:var(--sub)}
@@ -509,6 +511,44 @@ fetch(RAW + "assist/" + dt + ".json?t=" + Date.now()).then(r => r.ok ? r.json() 
 let TSTAT = null;
 fetch(RAW + "assist/tenkai_stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { TSTAT = j; if (T) drawToday(); }).catch(() => {});
 let RES = {};
+// 急落×来やすい展開の目。監視が締切3〜4分前に判定して、すぐ保存する（翌朝の記録 ai/kyu.py と同じ計算。S級は LINE にも送る）
+let KQ = [], KQOPEN = false, KQERR = false;
+function loadKyu() {
+  fetch(RAW + "paper_stack/line/" + dt + ".jsonl?t=" + Date.now()).then(r => { if (!r.ok && r.status !== 404) throw Error("状態" + r.status); return r.ok ? r.text() : ""; }).then(t => {   // 404＝今日はまだ1つも出ていない
+    const was = KQERR; KQERR = false;
+    const L = t.split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(x => x && x.t && x.t.length);
+    if (was || (L.length && L.length !== KQ.length)) { if (L.length) KQ = L; drawToday(); }
+  }).catch(() => { if (!KQERR) { KQERR = true; drawToday(); } });
+}
+const KQC = {S: "S級", A: "A級", C: "チャレンジ"}, kqo = o => o >= 100 ? Math.round(o) : o;
+const kqOpen = r => r.close_time && nowHM() <= r.close_time;
+const kqAll = () => KQ.map(x => [x, T.races.find(r => r.race_id === x.race_id)]).filter(([, r]) => r).sort((a, b) => a[1].close_time.localeCompare(b[1].close_time));
+const kqRows = x => x.t.map(([k, o, o0]) => `<div class="kqr"><b>${esc(k)}</b><span>${kqo(o)}倍</span><span class="s">10分前 ${kqo(o0)}倍</span></div>`).join("");
+// 結果：出た目の中に当たりがあったか（同着で3連単が2つあるときは両方見る）
+function kqRes(x) {
+  const w = ((RES[x.race_id] || {}).refund || []).filter(p => p.bet === "3連単" && p.payout).map(p => [String(p.combo).replace(/=/g, "-"), p.payout / 100]);
+  if (!w.length) return {t: "結果待ち"};
+  const h = w.find(([k]) => x.t.some(y => y[0] === k));
+  return h ? {hit: true, t: `<b class="ok">当たり ${esc(h[0])} ${kqo(h[1])}倍</b>`} : {t: `はずれ（${w.map(([k, o]) => `${esc(k)} ${kqo(o)}倍`).join("、")}）`};
+}
+const KQN = '<div class="s">締切10分前より2割以上オッズが下がった、過去に来やすかった展開の目。記録中の条件で、勝てるとは確かめられていません。締切までに条件から外れることもあります。</div>';
+// 開催場の一覧の上に出す分
+function kqHome() {
+  if (PAST) return "";
+  const L = kqAll(), op = L.filter(([, r]) => kqOpen(r)), fin = L.filter(([, r]) => !kqOpen(r)).reverse(), hit = fin.filter(([x]) => kqRes(x).hit).length;
+  const head = (x, r) => `<div class="kqh"><b>${esc(r.venue)}${r.race_no}R</b> <span class="s">${KQC[x.cls] || ""}${x.sent ? "・LINEにも送信" : ""}</span>`;
+  return `<div class="card kyq${op.length ? " on" : ""}"><b>急落×来やすい展開の買い目</b><span class="s">　3連単</span>` +
+    (op.length ? op.map(([x, r]) => `<div class="kqi" onclick="go('${esc(r.venue)}', ${r.race_no})">${head(x, r)} ${untilText(r)}<span class="kqg">レースを見る ›</span></div>${kqRows(x)}</div>`).join("") + KQN
+      : KQERR ? '<div class="s">読み込めませんでした。30秒ごとに自動で読み直します。</div>' : '<div class="s">今は出ていません。条件に合うレースがあれば、締切3〜4分前にここに出ます（全部の級。S級はLINEにも届きます）。</div>') +
+    (fin.length ? `<details ${KQOPEN ? "open" : ""} ontoggle="KQOPEN=this.open"><summary>締切が過ぎた分　${fin.length}レース・当たり${hit}</summary>${fin.map(([x, r]) => `<div class="kqf">${head(x, r)} <span class="s">${esc(r.close_time)}</span></div><div class="s">${x.t.map(y => `${esc(y[0])}（${kqo(y[1])}倍）`).join("　")}</div><div class="s">${kqRes(x).t}</div></div>`).join("")}</details>` : "") + `</div>`;
+}
+// レースの画面に出す分：このレースの目と、締切前のほかのレースへの案内
+function kqRace(r) {
+  if (PAST) return "";
+  const x = KQ.find(y => y.race_id === r.race_id), ot = kqAll().filter(([y, q]) => kqOpen(q) && y !== x);
+  return ot.map(([, q]) => `<div class="kql" onclick="go('${esc(q.venue)}', ${q.race_no}, false)">急落×来やすい展開の目が出ています：<b>${esc(q.venue)}${q.race_no}R</b> ${untilText(q)} ›</div>`).join("") +
+    (x ? `<div class="kyq on kqb"><b>急落×来やすい展開の買い目</b><div class="s">3連単。オッズは締切${Math.round(x.min)}分前（${esc(x.at.slice(11, 16))}）</div>${kqRows(x)}${kqOpen(r) ? "" : `<div class="s">${kqRes(x).t}</div>`}${KQN}</div>` : "");
+}
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
   // 終わったレースの結果（監視が締切8分後ごろから取得して3分ごとに保存）
@@ -516,7 +556,12 @@ function loadMoves() {
 }
 // 過去の日はオッズの動きを読まない（今日の分なので）。結果は1回だけ読む
 if (PAST) fetch(RAW + "live/" + dt + "-results.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { if (j) { setRes(j); drawToday(); } }).catch(() => {});
-else { loadMoves(); setInterval(loadMoves, 60000); }
+else {
+  loadMoves(); setInterval(loadMoves, 60000);
+  loadKyu(); setInterval(loadKyu, 30000);
+  // スマホで別のアプリから戻ったときは、次の読み直しを待たずにすぐ読む（締切前の数分しかないため）
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { loadKyu(); loadMoves(); } });
+}
 function rankBadge(r, c) {
   const x = RES[r.race_id], y = x && x.order.find(o => o.car === c);
   return y ? `<span class="rk r${y.rank <= 3 ? y.rank : "x"}">${y.rank}着</span>` : "";
@@ -1922,7 +1967,7 @@ function drawToday() {
         <div class="vx">›</div></div>`;
     };
     const sv = vs.filter(v => v.cls === "S"), av = vs.filter(v => v.cls === "A");
-    el.innerHTML = dateBar() + (sv.length ? `<h3 class="hd">S級の開催<span class="s">　映像分析あり</span></h3>` + sv.map(card1).join("") : "") +
+    el.innerHTML = dateBar() + kqHome() + (sv.length ? `<h3 class="hd">S級の開催<span class="s">　映像分析あり</span></h3>` + sv.map(card1).join("") : "") +
       (av.length ? `<h3 class="hd">A級・ガールズの開催<span class="s">　公式記録とオッズから展開を読む</span></h3>` + av.map(card1).join("") : "");
     return;
   }
@@ -1933,7 +1978,7 @@ function drawToday() {
       <span class="vn">${esc(V.venue)}</span> <span class="gb g${esc(V.grade || "")}">${esc(V.grade || "")}</span> <span class="s">${esc(V.day)}</span></div>
     <div class="chips2">${chips}</div>
     <div class="card race ${isDone(r) ? "fin" : ""}"><h2>${r.race_no}R <span class="tag">${esc(r.race_type || "")}　発走${esc(r.start_time || "")}　</span>${untilText(r)}</h2>
-    ${raceView(r)}</div>`;
+    ${kqRace(r)}${raceView(r)}</div>`;
   restoreUI(el, keep);
   const on = el.querySelector(".chip.on"); if (on && !keep) on.scrollIntoView({inline: "center", block: "nearest"});
 }
