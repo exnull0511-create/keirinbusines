@@ -1,63 +1,71 @@
 {
- "updated_at": "2027-01-01T12:02:25+09:00",
+ "updated_at": "2027-01-02T08:14:10+09:00",
  "from": "2026-11-19",
- "to": "2026-12-31",
+ "to": "2027-01-01",
  "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
  "kyu": {
   "start": "2027-01-01",
   "real": {
-   "days": 0,
+   "days": 1,
    "b1": {
-    "races": 0,
-    "pts": 0,
-    "hits": 0,
-    "exp": 0,
-    "even": null,
+    "races": 21,
+    "pts": 38,
+    "hits": 1,
+    "exp": 0.4,
+    "even": 198,
     "lo": null,
     "hi": null,
-    "flat": null
+    "flat": 38
    },
    "b1_50": {
-    "races": 0,
-    "pts": 0,
+    "races": 17,
+    "pts": 30,
     "hits": 0,
-    "exp": 0,
-    "even": null,
+    "exp": 0.2,
+    "even": 0,
     "lo": null,
     "hi": null,
-    "flat": null
+    "flat": 0
    },
    "b1_S": {
-    "races": 0,
-    "pts": 0,
+    "races": 5,
+    "pts": 10,
     "hits": 0,
-    "exp": 0,
-    "even": null,
+    "exp": 0.1,
+    "even": 0,
     "lo": null,
     "hi": null,
-    "flat": null
+    "flat": 0
    },
    "b1_ctl": {
-    "races": 0,
-    "pts": 0,
+    "races": 39,
+    "pts": 177,
     "hits": 0,
-    "exp": 0,
-    "even": null,
+    "exp": 2.5,
+    "even": 0,
     "lo": null,
     "hi": null,
-    "flat": null
+    "flat": 0
    },
    "b3": {
-    "races": 0,
-    "pts": 0,
-    "hits": 0,
-    "exp": 0,
-    "even": null,
+    "races": 13,
+    "pts": 21,
+    "hits": 1,
+    "exp": 0.2,
+    "even": 417,
     "lo": null,
     "hi": null,
-    "flat": null
+    "flat": 69
    },
-   "list": []
+   "list": [
+    {
+     "date": "2027-01-01",
+     "venue": "玉野",
+     "race_no": 3,
+     "k": "2-1-3",
+     "pay": 14.5
+    }
+   ]
   },
   "past": {
    "days": 41,
@@ -185,26 +193,208 @@
    ]
   }
  },
+ "saku": {
+  "start": "2027-01-02",
+  "real": {
+   "races": 0,
+   "all": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "ctl": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "S": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "led": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "non": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "list": []
+  },
+  "past": {
+   "races": 813,
+   "all": {
+    "races": 813,
+    "pts": 4883,
+    "hits": 88,
+    "exp": 61.5,
+    "even": 94,
+    "lo": 76,
+    "hi": 113,
+    "flat": 106
+   },
+   "ctl": {
+    "races": 813,
+    "pts": 4883,
+    "hits": 207,
+    "exp": 189.7,
+    "even": 75,
+    "lo": 67,
+    "hi": 84,
+    "flat": 73
+   },
+   "S": {
+    "races": 268,
+    "pts": 1715,
+    "hits": 27,
+    "exp": 19.6,
+    "even": 93,
+    "lo": 57,
+    "hi": 127,
+    "flat": 116
+   },
+   "led": {
+    "races": 754,
+    "pts": 2262,
+    "hits": 71,
+    "exp": 33.5,
+    "even": 136,
+    "lo": 107,
+    "hi": 167,
+    "flat": 182
+   },
+   "non": {
+    "races": 883,
+    "pts": 2649,
+    "hits": 17,
+    "exp": 28.1,
+    "even": 44,
+    "lo": 25,
+    "hi": 66,
+    "flat": 40
+   },
+   "list": [
+    {
+     "date": "2027-01-01",
+     "venue": "取手",
+     "race_no": 11,
+     "k": "5-4-1",
+     "pay": 144.5
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "平塚",
+     "race_no": 3,
+     "k": "1-6-5",
+     "pay": 20.6
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "名古屋",
+     "race_no": 9,
+     "k": "3-5-1",
+     "pay": 37.3
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "岸和田",
+     "race_no": 4,
+     "k": "3-5-7",
+     "pay": 78.9
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "岸和田",
+     "race_no": 5,
+     "k": "5-1-7",
+     "pay": 60.5
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "岸和田",
+     "race_no": 10,
+     "k": "2-6-3",
+     "pay": 120.3
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "岸和田",
+     "race_no": 11,
+     "k": "4-1-6",
+     "pay": 48.3
+    },
+    {
+     "date": "2027-01-01",
+     "venue": "松山",
+     "race_no": 3,
+     "k": "1-7-5",
+     "pay": 13.2
+    },
+    {
+     "date": "2026-12-31",
+     "venue": "静岡",
+     "race_no": 1,
+     "k": "7-1-2",
+     "pay": 53.4
+    },
+    {
+     "date": "2026-12-31",
+     "venue": "静岡",
+     "race_no": 4,
+     "k": "2-5-1",
+     "pay": 277.1
+    }
+   ]
+  }
+ },
  "rules": {
   "A 土台": {
-   "races": 270,
-   "hit": 139,
-   "exp": 121.16,
-   "ratio": 1.147,
+   "races": 278,
+   "hit": 144,
+   "exp": 124.64,
+   "ratio": 1.155,
    "all": {
-    "pts": 1346,
-    "ret": 82430,
-    "roi": 61.2,
-    "hits": 139
+    "pts": 1386,
+    "ret": 87310,
+    "roi": 63.0,
+    "hits": 144
    },
    "ana": {
-    "pts": 359,
+    "pts": 364,
     "ret": 13750,
-    "roi": 38.3,
+    "roi": 37.8,
     "hits": 3
    },
    "dutch": {
-    "roi": 75.6
+    "roi": 76.3
    },
    "months": {
     "2026-11": {
@@ -216,6 +406,11 @@
      "races": 188,
      "all_roi": 58.5,
      "ana_roi": 19.8
+    },
+    "2027-01": {
+     "races": 8,
+     "all_roi": 122.0,
+     "ana_roi": 0.0
     }
    }
   },
@@ -253,15 +448,15 @@
    }
   },
   "A+C 映像で自力": {
-   "races": 25,
-   "hit": 14,
-   "exp": 10.31,
-   "ratio": 1.358,
+   "races": 27,
+   "hit": 15,
+   "exp": 11.09,
+   "ratio": 1.353,
    "all": {
-    "pts": 122,
-    "ret": 8710,
-    "roi": 71.4,
-    "hits": 14
+    "pts": 132,
+    "ret": 10410,
+    "roi": 78.9,
+    "hits": 15
    },
    "ana": {
     "pts": 27,
@@ -270,7 +465,7 @@
     "hits": 0
    },
    "dutch": {
-    "roi": 96.6
+    "roi": 96.3
    },
    "months": {
     "2026-11": {
@@ -282,28 +477,33 @@
      "races": 22,
      "all_roi": 78.4,
      "ana_roi": 0.0
+    },
+    "2027-01": {
+     "races": 2,
+     "all_roi": 170.0,
+     "ana_roi": 0.0
     }
    }
   },
   "A+D 締切前に抜けていない": {
-   "races": 179,
-   "hit": 94,
-   "exp": 78.93,
-   "ratio": 1.191,
+   "races": 185,
+   "hit": 97,
+   "exp": 81.37,
+   "ratio": 1.192,
    "all": {
-    "pts": 894,
-    "ret": 53520,
-    "roi": 59.9,
-    "hits": 94
+    "pts": 924,
+    "ret": 56660,
+    "roi": 61.3,
+    "hits": 97
    },
    "ana": {
-    "pts": 214,
+    "pts": 218,
     "ret": 6940,
-    "roi": 32.4,
+    "roi": 31.8,
     "hits": 2
    },
    "dutch": {
-    "roi": 79.1
+    "roi": 79.2
    },
    "months": {
     "2026-11": {
@@ -315,6 +515,11 @@
      "races": 120,
      "all_roi": 61.6,
      "ana_roi": 34.7
+    },
+    "2027-01": {
+     "races": 6,
+     "all_roi": 104.7,
+     "ana_roi": 0.0
     }
    }
   },
@@ -352,15 +557,15 @@
    }
   },
   "A+C+D": {
-   "races": 19,
-   "hit": 10,
-   "exp": 7.84,
+   "races": 21,
+   "hit": 11,
+   "exp": 8.62,
    "ratio": 1.276,
    "all": {
-    "pts": 93,
-    "ret": 4860,
-    "roi": 52.3,
-    "hits": 10
+    "pts": 103,
+    "ret": 6560,
+    "roi": 63.7,
+    "hits": 11
    },
    "ana": {
     "pts": 18,
@@ -369,7 +574,7 @@
     "hits": 0
    },
    "dutch": {
-    "roi": 91.1
+    "roi": 91.2
    },
    "months": {
     "2026-11": {
@@ -380,6 +585,11 @@
     "2026-12": {
      "races": 17,
      "all_roi": 57.9,
+     "ana_roi": 0.0
+    },
+    "2027-01": {
+     "races": 2,
+     "all_roi": 170.0,
      "ana_roi": 0.0
     }
    }
@@ -441,24 +651,24 @@
    }
   },
   "単騎×勝ち切り上位2割": {
-   "races": 352,
+   "races": 361,
    "hit": 41,
-   "exp": 40.88,
-   "ratio": 1.003,
+   "exp": 41.65,
+   "ratio": 0.984,
    "all": {
-    "pts": 11270,
+    "pts": 11530,
     "ret": 560840,
-    "roi": 49.8,
+    "roi": 48.6,
     "hits": 41
    },
    "ana": {
-    "pts": 3868,
+    "pts": 3955,
     "ret": 306900,
-    "roi": 79.3,
+    "roi": 77.6,
     "hits": 32
    },
    "dutch": {
-    "roi": 60.7
+    "roi": 59.2
    },
    "months": {
     "2026-11": {
@@ -470,28 +680,33 @@
      "races": 268,
      "all_roi": 42.6,
      "ana_roi": 77.6
+    },
+    "2027-01": {
+     "races": 9,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "単騎×勝ち切り上位2割（S級）": {
-   "races": 114,
+   "races": 115,
    "hit": 17,
-   "exp": 12.65,
-   "ratio": 1.344,
+   "exp": 12.71,
+   "ratio": 1.338,
    "all": {
-    "pts": 3884,
+    "pts": 3904,
     "ret": 297140,
-    "roi": 76.5,
+    "roi": 76.1,
     "hits": 17
    },
    "ana": {
-    "pts": 1153,
+    "pts": 1165,
     "ret": 106020,
-    "roi": 92.0,
+    "roi": 91.0,
     "hits": 12
    },
    "dutch": {
-    "roi": 112.5
+    "roi": 111.5
    },
    "months": {
     "2026-11": {
@@ -503,28 +718,33 @@
      "races": 88,
      "all_roi": 46.5,
      "ana_roi": 72.7
+    },
+    "2027-01": {
+     "races": 1,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "単騎×勝ち切り上位2割（A級・チャレンジ）": {
-   "races": 238,
+   "races": 246,
    "hit": 24,
-   "exp": 28.23,
-   "ratio": 0.85,
+   "exp": 28.94,
+   "ratio": 0.829,
    "all": {
-    "pts": 7386,
+    "pts": 7626,
     "ret": 263700,
-    "roi": 35.7,
+    "roi": 34.6,
     "hits": 24
    },
    "ana": {
-    "pts": 2715,
+    "pts": 2790,
     "ret": 200880,
-    "roi": 74.0,
+    "roi": 72.0,
     "hits": 20
    },
    "dutch": {
-    "roi": 35.8
+    "roi": 34.7
    },
    "months": {
     "2026-11": {
@@ -536,28 +756,33 @@
      "races": 180,
      "all_roi": 40.5,
      "ana_roi": 79.6
+    },
+    "2027-01": {
+     "races": 8,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "叩く線の折り返し（突っ張り率55%未満）": {
-   "races": 23,
+   "races": 25,
    "hit": 1,
-   "exp": 0.38,
-   "ratio": 2.632,
+   "exp": 0.43,
+   "ratio": 2.326,
    "all": {
-    "pts": 115,
+    "pts": 125,
     "ret": 7200,
-    "roi": 62.6,
+    "roi": 57.6,
     "hits": 1
    },
    "ana": {
-    "pts": 47,
+    "pts": 56,
     "ret": 7200,
-    "roi": 153.2,
+    "roi": 128.6,
     "hits": 1
    },
    "dutch": {
-    "roi": 96.9
+    "roi": 89.2
    },
    "months": {
     "2026-11": {
@@ -569,28 +794,33 @@
      "races": 15,
      "all_roi": 96.0,
      "ana_roi": 257.1
+    },
+    "2027-01": {
+     "races": 2,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "叩く線の折り返し（突っ張り率55%以上・比較用）": {
-   "races": 88,
+   "races": 91,
    "hit": 7,
-   "exp": 1.19,
-   "ratio": 5.882,
+   "exp": 1.22,
+   "ratio": 5.738,
    "all": {
-    "pts": 440,
+    "pts": 455,
     "ret": 446720,
-    "roi": 1015.3,
+    "roi": 981.8,
     "hits": 7
    },
    "ana": {
-    "pts": 163,
+    "pts": 167,
     "ret": 59990,
-    "roi": 368.0,
+    "roi": 359.2,
     "hits": 6
    },
    "dutch": {
-    "roi": 737.0
+    "roi": 712.7
    },
    "months": {
     "2026-11": {
@@ -602,99 +832,119 @@
      "races": 61,
      "all_roi": 1410.0,
      "ana_roi": 404.8
+    },
+    "2027-01": {
+     "races": 3,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "崩れの穴 折り返し→想定の先頭（S・A級、別線の主導権45%以上）": {
-   "races": 105,
+   "races": 120,
    "hit": 1,
-   "exp": 2.3,
-   "ratio": 0.435,
+   "exp": 2.61,
+   "ratio": 0.383,
    "all": {
-    "pts": 198,
+    "pts": 228,
     "ret": 4190,
-    "roi": 21.2,
+    "roi": 18.4,
     "hits": 1
    },
    "ana": {
-    "pts": 833,
-    "ret": 71540,
-    "roi": 85.9,
-    "hits": 14
+    "pts": 958,
+    "ret": 87500,
+    "roi": 91.3,
+    "hits": 16
    },
    "dutch": {
-    "roi": 28.9
+    "roi": 25.3
    },
-   "led": 0.524,
-   "lp": 0.576,
-   "dutch_fold": 129.5,
+   "led": 0.558,
+   "lp": 0.579,
+   "dutch_fold": 134.0,
    "months": {
     "2026-12": {
      "races": 105,
      "all_roi": 21.2,
      "ana_roi": 85.9
+    },
+    "2027-01": {
+     "races": 15,
+     "all_roi": 0.0,
+     "ana_roi": 127.7
     }
    }
   },
   "崩れの穴（チャレンジ、45%以上・比較用）": {
-   "races": 13,
+   "races": 14,
    "hit": 0,
-   "exp": 0.33,
+   "exp": 0.37,
    "ratio": 0.0,
    "all": {
-    "pts": 25,
+    "pts": 27,
     "ret": 0,
     "roi": 0.0,
     "hits": 0
    },
    "ana": {
-    "pts": 103,
+    "pts": 112,
     "ret": 34100,
-    "roi": 331.1,
+    "roi": 304.5,
     "hits": 4
    },
    "dutch": {
     "roi": 0.0
    },
-   "led": 0.462,
-   "lp": 0.573,
-   "dutch_fold": 275.4,
+   "led": 0.429,
+   "lp": 0.576,
+   "dutch_fold": 255.7,
    "months": {
     "2026-12": {
      "races": 13,
      "all_roi": 0.0,
      "ana_roi": 331.1
+    },
+    "2027-01": {
+     "races": 1,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   },
   "崩れの穴（全級、45%未満・比較用）": {
-   "races": 316,
+   "races": 351,
    "hit": 3,
-   "exp": 5.16,
-   "ratio": 0.581,
+   "exp": 5.63,
+   "ratio": 0.533,
    "all": {
-    "pts": 573,
+    "pts": 636,
     "ret": 26900,
-    "roi": 46.9,
+    "roi": 42.3,
     "hits": 3
    },
    "ana": {
-    "pts": 2204,
+    "pts": 2449,
     "ret": 151160,
-    "roi": 68.6,
+    "roi": 61.7,
     "hits": 22
    },
    "dutch": {
-    "roi": 40.2
+    "roi": 36.2
    },
-   "led": 0.263,
-   "lp": 0.254,
-   "dutch_fold": 88.0,
+   "led": 0.254,
+   "lp": 0.256,
+   "dutch_fold": 79.3,
    "months": {
     "2026-12": {
      "races": 316,
      "all_roi": 46.9,
      "ana_roi": 68.6
+    },
+    "2027-01": {
+     "races": 35,
+     "all_roi": 0.0,
+     "ana_roi": 0.0
     }
    }
   }
