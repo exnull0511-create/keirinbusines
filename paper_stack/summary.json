@@ -1,8 +1,190 @@
 {
- "updated_at": "2027-01-01T11:42:29+09:00",
+ "updated_at": "2027-01-01T12:02:25+09:00",
  "from": "2026-11-19",
  "to": "2026-12-31",
  "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
+ "kyu": {
+  "start": "2027-01-01",
+  "real": {
+   "days": 0,
+   "b1": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "b1_50": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "b1_S": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "b1_ctl": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "b3": {
+    "races": 0,
+    "pts": 0,
+    "hits": 0,
+    "exp": 0,
+    "even": null,
+    "lo": null,
+    "hi": null,
+    "flat": null
+   },
+   "list": []
+  },
+  "past": {
+   "days": 41,
+   "b1": {
+    "races": 760,
+    "pts": 1716,
+    "hits": 38,
+    "exp": 22.0,
+    "even": 114,
+    "lo": 79,
+    "hi": 152,
+    "flat": 101
+   },
+   "b1_50": {
+    "races": 618,
+    "pts": 1236,
+    "hits": 14,
+    "exp": 8.1,
+    "even": 109,
+    "lo": 52,
+    "hi": 171,
+    "flat": 98
+   },
+   "b1_S": {
+    "races": 152,
+    "pts": 273,
+    "hits": 6,
+    "exp": 2.5,
+    "even": 137,
+    "lo": 39,
+    "hi": 257,
+    "flat": 94
+   },
+   "b1_ctl": {
+    "races": 1406,
+    "pts": 4884,
+    "hits": 64,
+    "exp": 64.5,
+    "even": 68,
+    "lo": 52,
+    "hi": 86,
+    "flat": 68
+   },
+   "b3": {
+    "races": 576,
+    "pts": 1130,
+    "hits": 20,
+    "exp": 12.1,
+    "even": 112,
+    "lo": 68,
+    "hi": 165,
+    "flat": 83
+   },
+   "list": [
+    {
+     "date": "2026-12-28",
+     "venue": "前橋",
+     "race_no": 2,
+     "k": "5-4-6",
+     "pay": 20.1
+    },
+    {
+     "date": "2026-12-28",
+     "venue": "取手",
+     "race_no": 1,
+     "k": "7-3-5",
+     "pay": 30.3
+    },
+    {
+     "date": "2026-12-28",
+     "venue": "取手",
+     "race_no": 9,
+     "k": "1-5-4",
+     "pay": 64.6
+    },
+    {
+     "date": "2026-12-28",
+     "venue": "立川",
+     "race_no": 3,
+     "k": "1-3-7",
+     "pay": 161.9
+    },
+    {
+     "date": "2026-12-27",
+     "venue": "岐阜",
+     "race_no": 5,
+     "k": "4-2-3",
+     "pay": 65.2
+    },
+    {
+     "date": "2026-12-27",
+     "venue": "岐阜",
+     "race_no": 6,
+     "k": "2-3-1",
+     "pay": 10.6
+    },
+    {
+     "date": "2026-12-23",
+     "venue": "玉野",
+     "race_no": 1,
+     "k": "6-4-7",
+     "pay": 151.6
+    },
+    {
+     "date": "2026-12-20",
+     "venue": "川崎",
+     "race_no": 4,
+     "k": "1-9-5",
+     "pay": 31.7
+    },
+    {
+     "date": "2026-12-18",
+     "venue": "西武園",
+     "race_no": 1,
+     "k": "1-2-5",
+     "pay": 38.3
+    },
+    {
+     "date": "2026-12-13",
+     "venue": "前橋",
+     "race_no": 6,
+     "k": "5-4-2",
+     "pay": 16.8
+    }
+   ]
+  }
+ },
  "rules": {
   "A 土台": {
    "races": 270,
