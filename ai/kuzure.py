@@ -20,10 +20,17 @@
 出力（assist/日付.json の power[race_id][ラインの先頭の車番]["ks"]。2車以上のラインの先頭だけ）
   {"s": [前から, 番手から]  それぞれ（1走も無ければ null）
         {"n": 対象のレース数, "r": [逃げた数, そのうち人気の1・2着で決まった数], "o": [逃げなかった数, 同], "c": [原因1〜10の数],
-         "w": {原因: [[短評から分かった理由, 数], …]},   "m": {原因: 先頭か番手に短評があったレース数},
-         "ex": {原因: [{"d" 日付, "v" 場, "no", "id", "c" レース名, "p" 3連単の倍率, "R" 逃げた線の先頭（分からなければ null）,
-                        "o": [[選手, 役割, 短評], …] 1〜3着, "h": [先頭の着, 短評], "b": [番手の選手, 着, 短評],
-                        "vs": [今日の相手で一緒に走っていた選手], "f": 映像の流れがありそうなら1}]}},   原因ごとに2つまで
+         "w": {原因: [[短評から分かった理由, 数], …]},   "m": {原因: 先頭か番手に短評があったレース数}},
+   "tb": 人気の線の飛び方（2027-01-01、Shotaさんの案）。売れ方は分けない。飛んだ＝その線から1着が出なかった（原因3・4・8・9・10）
+        {"n": 人気の線だったレース数, "k": [人気の2人で決まった, 線は勝ったが相手違い, 飛んだ], "m": 飛ぶ見込みの合計（売れ方＝線の取り分から）,
+         "r": [[逃げた走, そのうち飛んだ], [逃げられなかった走, 同]], "q": [[相手に「先行」の線がいた走, そのうち逃げた], [いなかった走, 同]],
+         "w": 飛び方ごとの [走, そのうち先頭の上がりが1〜2位（脚を余した）]：逃げて捕まった・前受けから引いて届かず・後ろから行って届かず・分からない,
+         "t": [逃げられないと飛びやすい 1・残せる -1・どちらでもない 0, 「先行」の線がいると逃げない 1・それでも逃げる -1・どちらでもない 0],
+         "l": [{"d" 日付, "v" 場, "no", "id", "u" 場の英字, "c" レース名, "p" 3連単の倍率, "k" 原因, "s" 売れ方, "a" 前受けしたか（1・0、分からなければ -1）,
+                "r" 逃げたか（同）, "n" 相手に「先行」の線がいたら1, "lr" 先頭の上がりの順位, "R" 逃げた線の先頭（分からなければ null）,
+                "o": [[選手, 役割, 短評], …] 1〜3着, "h": [先頭の着, 短評], "b": [番手の選手, 着, 短評],
+                "vs": [今日の相手で一緒に走っていた選手], "f": 映像の流れがありそうなら1}]}   新しい順。飛んだレースは20まで（数は全部のレースから）、相手違いは原因ごとに2つまで
+        型（"t"）は、翌年も続くと確かめた2つだけ。バンク・細切れ・2車の線・格上の相手などの苦手は、翌年には続かなかったので出さない（docs/tenkai_method.md）
    "b": [今日の番手の選手が人気の線の番手で、前が1着だった数, そのうち2着を外した数, 外したときの短評の数, そのうち離れた・切れた],
    "bs": [人気の線の番手で、その線が逃げたとき [走, 人気の2人で決着, 番手が1着], 逃げなかったとき [同]],
    "bp": 番手の力（人気の線でなくても、2車以上の線の番手だった全レース）[[数, できた数, 市場の見込み%] × 3]
@@ -55,6 +62,12 @@ WHY_H = [("捲られた・被された", "捲られ|被|飲ま"), ("突っ張ら
          ("位置が悪い・仕掛け遅れ", "後方|置かれ|詰ま|包まれ|逸し|後手|動けず|[5-9]番手"), ("末を欠いた", "末欠|末を|失速|粘れず|残れず|保たず|一杯|後退|つぶれ")]
 WHY_B = [("番手が離れた", "離|切れ(?!て|替)|追えず|口空|千切|遅れ|外し"), ("番手を競られた・阻まれた", "競|奪|捌|飛び?付かれ|絡|降|割|入られ|阻まれ|掬われ|飲まれ"),
          ("落車・接触", "落車|接触"), ("前が不発・仕掛け遅れ", "不発|共倒|目標.*(捲|叩|後手|動|全然)|前.*(遅|後手|追込策)|一緒"), ("番手が前に届かず", "前だけ届|前は届|前は1着|前残|伸びず|一杯|差せ")]
+# 人気の線の飛び方（2024〜2026年の6.2万レース）。線の取り分の帯ごとに、線から1着が出なかった割合：逃げられなかったとき・逃げたとき
+TB_W = [.43, .47, .51, .55, .6, .65, .7, .76, .83]
+TB_FLY = ([.622, .627, .582, .534, .496, .45, .393, .354, .266, .139], [.497, .443, .411, .377, .339, .29, .262, .219, .144, .058])
+TB_RUN = {(1, 2): .338, (1, 3): .486, (1, 4): .637, (0, 2): .418, (0, 3): .606, (0, 4): .803}   # (相手に「先行」の線, 自分の線の車数) ごとの、逃げた割合
+TB_T = ((8, -.066, .058), (5, -.085, .124))   # 型を出すのに要る走数と、下から2割・上から2割の境目（平均との差の合計÷(走数+10)）
+TB_MAX = 20
 _P = {}
 
 
@@ -135,7 +148,10 @@ def info(r):
     if k is None:
         return None
     w = ix.get(tuple(f[:3]))
-    return {"X": X, "L": L, "f": f, "c": k[0], "ran": k[1], "Z": k[2], "s": int(a != X[0]), "e": (k[0] == 0) - float(np.bincount(pair, q, 100)[[X[0] * 10 + X[1], X[1] * 10 + X[0]]].sum() / s), "p": v[w] if w is not None else None,
+    tac, S = (r.get("line") or {}).get("tactics") or {}, [y["car"] for y in r["result"] if "S" in (y.get("sb") or "")]
+    lap = {y["car"]: y["last_lap"] for y in r["result"] if isinstance(y.get("last_lap"), (int, float)) and y["last_lap"] > 8}
+    return {"W": float(np.bincount(first, q, n + 1)[X].sum() / s), "S": S[0] if len(S) == 1 else None, "sen": any(len(l) > 1 and l is not X and tac.get(str(l[0])) == "先行" for l in L),
+            "lr": 1 + sum(v < lap[X[0]] for v in lap.values()) if X[0] in lap else None, "X": X, "L": L, "f": f, "c": k[0], "ran": k[1], "Z": k[2], "s": int(a != X[0]), "e": (k[0] == 0) - float(np.bincount(pair, q, 100)[[X[0] * 10 + X[1], X[1] * 10 + X[0]]].sum() / s), "p": v[w] if w is not None else None,
             "nm": {e["car"]: e["name"] for e in r["entries"]}, "rs": {y["car"]: y.get("reason") or "" for y in r["result"]}}
 
 
@@ -211,12 +227,12 @@ def _one(r, x, riv):
             "vs": [_sei(n) for n in riv.values() if n in names], "f": int("S級" in (r.get("race_type") or "") and r["date"] >= FLOW_SINCE)}
 
 
-def _sell(a, riv):
+def _sell(a):
     """同じ売れ方をしたレース a をまとめる"""
     if not a:
         return None
-    c, w, m, ex = Counter(x["c"] for _, x in a), {}, Counter(), {}
-    for r, x in a:
+    c, w, m = Counter(x["c"] for _, x in a), {}, Counter()
+    for _, x in a:
         k = x["c"]
         if not k:
             continue
@@ -226,12 +242,45 @@ def _sell(a, riv):
         y = _why(b, WHY_B) if k in (1, 6) else _why(h, WHY_H) or (_why(b, WHY_B) if k not in (2, 7) else None)
         if y:
             w.setdefault(k, Counter())[y] += 1
-        ex.setdefault(k, []).append(_one(r, x, riv))
-    for v in ex.values():   # 今日の相手と走ったレース、映像の流れがあるレース、短評のあるレース、新しいレースの順に2つ
-        v.sort(key=lambda e: (bool(e["vs"]), e["f"], bool(e["h"][1] or e["b"][2]), e["d"]), reverse=True)
     side = lambda t: [sum(x["ran"] is t for _, x in a), sum(x["ran"] is t and x["c"] == 0 for _, x in a)]
     return {"n": len(a), "r": side(True), "o": side(False), "c": [c[k] for k in range(1, 11)], "w": {str(k): v.most_common(3) for k, v in w.items()},
-            "m": {str(k): v for k, v in m.items() if v}, "ex": {str(k): v[:2] for k, v in ex.items()}}
+            "m": {str(k): v for k, v in m.items() if v}}
+
+
+def _tobi(a, riv):
+    """人気の線の飛び方：その選手が人気の線の先頭だった全部のレース a から（売れ方は分けない）"""
+    if not a:
+        return None
+    K, r2, q2, dev, l, seen = [0, 0, 0], [[0, 0], [0, 0]], [[0, 0], [0, 0]], [[0, 0.0], [0, 0.0]], [], Counter()
+    w = [[0, 0] for _ in range(4)]
+    for r, x in reversed(a):
+        fly = x["f"][0] not in x["X"]
+        K[0 if not x["c"] else 2 if fly else 1] += 1
+        if fly:
+            y = w[0 if x["ran"] else 3 if x["ran"] is None or x["S"] is None else 1 if x["S"] in x["X"] else 2]
+            y[0] += 1
+            y[1] += x["lr"] is not None and x["lr"] <= 2
+        if x["ran"] is not None:
+            i, j = int(not x["ran"]), int(not x["sen"])
+            r2[i][0] += 1
+            r2[i][1] += fly
+            q2[j][0] += 1
+            q2[j][1] += x["ran"]
+            if i:
+                dev[0][0] += 1
+                dev[0][1] += fly - TB_FLY[0][int(np.digitize(x["W"], TB_W))]
+            if x["sen"]:
+                dev[1][0] += 1
+                dev[1][1] += TB_RUN[1, min(len(x["X"]), 4)] - x["ran"]
+        if x["c"] and (K[2] <= TB_MAX if fly else seen[x["c"], x["s"]] < 2):
+            seen[x["c"], x["s"]] += not fly
+            l.append({**_one(r, x, riv), "u": r.get("slug"), "k": x["c"], "s": x["s"], "a": -1 if x["S"] is None else int(x["S"] in x["X"]),
+                      "r": -1 if x["ran"] is None else int(x["ran"]), "n": int(x["sen"]), "lr": x["lr"]})
+    t = []
+    for (n, e), (need, lo, hi) in zip(dev, (TB_T[0], (TB_T[1][0], -TB_T[1][2], -TB_T[1][1]))):
+        z = e / (n + 10)
+        t.append(0 if n < need else 1 if z >= hi else -1 if z <= lo else 0)
+    return {"n": len(a), "k": K, "m": round(sum(1 - x["W"] for _, x in a), 1), "r": r2, "q": q2, "w": w, "t": t, "l": l}
 
 
 def view(ix, get, lines, ent, L, ban):
@@ -276,7 +325,7 @@ def view(ix, get, lines, ent, L, ban):
                 z[2] += len(x["Z"]) > 1 and x["Z"][1] in x["f"][:3]
             if z[0]:
                 lead[str(c)] = z
-    return {"s": [_sell([q for q in a if q[1]["s"] == k], riv) for k in (0, 1)],
+    return {"s": [_sell([q for q in a if q[1]["s"] == k]) for k in (0, 1)], "tb": _tobi(a, riv),
             "b": [len(b), sum(bool(x["c"]) for x in b), sum(bool(t) for t in bm), sum(bool(HANARE.search(t)) for t in bm)], "x": meet, "r": lead,
             "bs": [side(True), side(False)], "bp": [[n, k, round(100 * e / n)] if n else [0, 0, 0] for n, k, e in bp],
             "e": [len(a), round(sum(x["e"] for _, x in a), 2), len(sb), round(sum(x["e"] for x in sb), 2)]}

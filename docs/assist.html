@@ -54,6 +54,7 @@ table.bt td:first-child,table.bt th:first-child{text-align:left}tr.good td{color
 details.odd>summary{list-style:none;cursor:pointer}details.odd>summary::-webkit-details-marker{display:none}details.odd>summary h3{margin:0}
 details.fd{margin:0;border-bottom:1px solid var(--line)}.fd>summary{padding:12px 2px}.fd>summary h3{font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:8px;border:0;padding:0}.fd>summary h3 span{font-weight:400;font-size:12px;color:var(--sub,#777);text-align:right}.fd>summary h3::before{content:"▸";color:var(--acc);margin-right:-2px}.fd[open]>summary h3::before{content:"▾"}.fd>summary h3 b{flex:1}.fd.one>.sec2>h3{display:none}.fd>.sec2{margin-top:0}
 .nbf{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:6px 0 12px}.nbf .bbtn{margin:0 0 0 auto;white-space:nowrap}.nbf .s,.mtm .s,.kyq .s{font-size:12px;color:var(--sub);line-height:1.5}.nbp{text-align:right;line-height:1.25}
+.tb3{display:flex;gap:6px;margin:6px 0 4px}.tb3 span{flex:1;text-align:center;font-size:11px;color:var(--sub);border:1px solid var(--line);border-radius:8px;padding:4px 2px;line-height:1.35}.tb3 b{display:block;font-size:20px;color:var(--ink)}.tb3 .f b{color:var(--warn)}.tb{font-size:13.5px;line-height:1.7}.tb .s{font-size:12px;color:var(--sub);line-height:1.55}.tbh{margin-top:12px;font-weight:800}.tbn{margin-top:8px;padding:6px 8px;border-left:4px solid var(--acc);background:var(--soft)}.tbg{border-top:1px solid var(--line)}.tbg>summary{display:flex;gap:8px;padding:9px 0;cursor:pointer;list-style:none}.tbg>summary::-webkit-details-marker{display:none}.tbg>summary::before{content:"▸";color:var(--acc)}.tbg[open]>summary::before{content:"▾"}.tbg>summary b{flex:1}.tbg>summary span{text-align:right;font-weight:800}.tbg>summary small{display:block;font-weight:400;font-size:11px;color:var(--sub)}.tbk{margin:8px 0}
 .mtm{margin:10px 0 12px;padding:10px 12px;border:2px solid var(--acc);border-radius:12px;line-height:1.7}.mtm .cb{margin-left:0}.mtm .mr2{display:flex;gap:8px;align-items:baseline}.mtm .mr2>span:first-child{flex:0 0 66px;font-size:12px;color:var(--sub)}.mtm .no{margin-right:2px}.mtm .mq{margin-top:8px;padding-top:8px;border-top:1px solid var(--line)}.nbp small{display:block;font-weight:400;font-size:10.5px;opacity:.75;white-space:nowrap}
 .rr .a2{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.rr .nc{min-width:0;flex:1}.rr .nc .s{margin-top:2px}
 .mph{flex:0 0 168px}.mph.none{font-size:11px;color:var(--sub);text-align:right;padding-top:4px}
@@ -1776,13 +1777,47 @@ function matomeHtml(r, ent, LS, N) {
 }
 const fold = (k, t, note, body, one) => body ? `<details class="sec2 odd fd${one ? " one" : ""}" data-k="${k}"><summary><h3><b>${t}</b><span>${note}</span></h3></summary>${body}</details>` : "";
 function foldsHtml(r, ent, N, riders, odds, etc) {
-  const y = YM.by[r.race_id];
+  const y = YM.by[r.race_id], TB = tobiHtml(r, ent);
   return fold("ym", "自分の読みを記録", y ? "✓ 記録済み" : "逃げる線と決まり方を選ぶ", N.yomi && `<div class="mkt">${N.yomi}</div>`) +
-    fold("nige", "人気が来なくなる原因", "過去の同じ売れ方から", N.full, true) +
+    fold("nige", TB ? "人気の線の飛び方" : "人気が来なくなる原因", TB ? TB.note : "過去の同じ売れ方から", TB ? TB.html + (N.full ? `<details class="kzd tbk"><summary>計算の中身（前と番手の力・原因ごとの見込みと目）</summary>${N.full}</details>` : "") : N.full, true) +
     fold("saku", "線ごとの作戦", "この線が逃げたらの目", sakuHtml(r, ent), true) +
     fold("rid", "選手", `${r.entries.length}人の調子・決まり手`, riders, true) +
     fold("odds", "オッズ", "動き・市場の展開・買い目の採点", odds) +
     fold("etc", "そのほかの資料", "主導権・想定が崩れるか", etc);
+}
+// 人気の線の飛び方（2027-01-01、Shotaさんの案）：その先頭の選手が人気の線だった過去の全レースから、いつ・どう飛んだか。数えるのは ai/kuzure.py の _tobi
+function tobiHtml(r, ent) {
+  const F = A && A.power ? favLine(r) : null;
+  if (!F) return null;
+  const sum = l => l.reduce((a, c) => a + (F.p1[c] || 0), 0), X = F.X || F.lines.filter(l => l.length > 1 && sum(l) >= 0.4).sort((a, b) => sum(b) - sum(a))[0], K = X && ((A.power[r.race_id] || {})[X[0]] || {}).ks, B = K && K.tb;
+  if (!B) return null;
+  const nm = c => esc(((ent[c] || {}).name || "").split(" ")[0]), h = nm(X[0]), [ok, part, fly] = B.k, [[r1, f1], [r0, f0]] = B.r, [[s1, g1], [s0, g0]] = B.q, pc = (a, n) => n ? `${n}走のうち <b>${a}走</b>（${Math.round(a / n * 100)}%）` : "記録なし";
+  const sen = F.lines.filter(l => l !== X && l.length > 1 && (r.tactics || {})[l[0]] === "先行"), LS = leadShare(r, ent), me = LS && LS.find(([l]) => l[0] === X[0]), p = me ? Math.round(me[1] * 100) : null;
+  const T = [B.t[0] > 0 ? '<span class="cb dn">逃げられないと飛びやすい</span>' : B.t[0] < 0 ? '<span class="cb up">逃げなくても残せる</span>' : "", B.t[1] > 0 ? '<span class="cb dn">先行の線がいると逃げない</span>' : B.t[1] < 0 ? '<span class="cb up">先行の線がいても逃げる</span>' : ""];
+  const race = x => {
+    const cm = t => t ? `「${esc(t)}」` : "", d = x.d.split("-"), pos = (n, [k, t]) => `${esc(n)} <b>${k ? k + "着" : "着外"}</b>${cm(t)}`;
+    return `<div class="kte"><b>${d[0]}/${+d[1]}/${+d[2]} ${esc(x.v)}${x.no}R</b> ${esc(x.c)}${x.p ? `　<b>${x.p >= 100 ? Math.round(x.p) : x.p}倍</b>` : ""}${x.vs.length ? ` <span class="t">${x.vs.map(esc).join("・")}もいた</span>` : ""}
+      <div>${pos(h, x.h)}${x.lr ? `<span class="s">上がり${x.lr}位</span>` : ""}、番手 ${pos(x.b[0], x.b.slice(1))}</div>
+      <div class="s">${x.R ? `逃げたのは${esc(x.R)}の線` : "誰が逃げたかは分からない"}${x.n ? "（相手に先行の線あり）" : ""}。${x.o.map(([n, q, t], i) => `${i + 1}着 ${esc(n)}（${esc(q)}）${cm(t)}`).join(" → ")}</div>
+      <div>${x.f ? flowBtn(x.d, x.id, "", x.no) + " " : ""}${x.u ? `<a class="s" href="https://keirin.kdreams.jp/${esc(x.u)}/racedetail/${esc(x.id)}/" target="_blank" rel="noopener">レースのページ（映像・結果）→</a>` : ""}</div></div>`;
+  };
+  const isF = x => [3, 4, 8, 9, 10].includes(x.k), kind = x => x.r === 1 ? 0 : x.r < 0 || x.a < 0 ? 3 : x.a ? 1 : 2, L = B.l.filter(isF), P = B.l.filter(x => !isF(x));
+  const NM = ["逃げたが、捕まった", "前受けから引いて、届かなかった", "後ろから行って、届かなかった", "逃げたかどうか分からない"];
+  const grp = [0, 1, 2, 3].filter(i => B.w[i][0]).sort((a, b) => (a === 3) - (b === 3) || B.w[b][0] - B.w[a][0]).map(i => { const q = L.filter(x => kind(x) === i), [n, am] = B.w[i];
+    return `<details class="tbg" data-k="tb${i}"><summary><b>${NM[i]}</b><span>${n}走${i && i < 3 && am ? `<small>うち${am}走は脚を余した</small>` : ""}</span></summary>${q.length < n ? `<div class="s">新しい${q.length}走</div>` : ""}${q.map(race).join("")}</details>`; }).join("");
+  const exp = Math.round(B.m), today = [sen.length ? `相手に先行の線が<b>いる</b>（${sen.map(l => nm(l[0])).join("・")}）` : "相手に先行の線は<b>いない</b>", p != null ? `${h}の線が逃げる見込みは <b>${p}%</b>` : ""].filter(Boolean).join("。");
+  return {note: `${h}：人気で${B.n}走、飛んだ${fly}走`, html: `<div class="sec2"><h3></h3><div class="mkt tb">
+    <div><b>${h}の線が人気だった${B.n}走</b><span class="s">（2024年から）</span></div>
+    <div class="tb3"><span><b>${ok}</b>人気の2人で決着</span><span><b>${part}</b>線は勝ったが相手違い</span><span class="f"><b>${fly}</b>飛んだ</span></div>
+    <div class="s">飛んだ＝${h}の線から1着が出なかった。売れ方から見た見込みは${exp}走${B.n < 15 ? "。記録が少ないので参考程度" : ""}</div>
+    <div class="tbh">いつ飛ぶか</div>
+    <div>逃げたとき　${pc(f1, r1)}飛んだ</div><div>逃げられないとき　${pc(f0, r0)}飛んだ ${T[0]}</div>
+    <div style="margin-top:6px">相手に先行の線がいると　${pc(g1, s1)}逃げた ${T[1]}</div><div>いないと　${pc(g0, s0)}逃げた</div>
+    <div class="tbn">今日は、${today}${(B.t[1] > 0 && sen.length) || (B.t[0] > 0 && p != null && p < 45) ? ' <span class="cb dn">苦手な形に当てはまる</span>' : ""}</div>
+    ${fly ? `<div class="tbh">どう飛んだか<span class="s">（押すとレースが出る）</span></div>${grp}` : ""}
+    ${P.length ? `<details class="tbg" data-k="tbp"><summary><b>線は勝ったが、相手違い</b><span>${part}走</span></summary>${P.length < part ? `<div class="s">形ごとに新しい2走まで</div>` : ""}${P.map(race).join("")}</details>` : ""}
+    <details class="kzd"><summary>数字の見方</summary><div class="s">印は、翌年も続くと確かめた2つの型だけ。「逃げられないと飛びやすい」選手は、翌年も逃げられなかったレースの48%で飛んだ（残せる選手は40%）。「先行の線がいると逃げない」選手は、翌年も先行の線がいるレースで25%しか逃げなかった（平均は42%）。バンク・線の数・2車の線・格上の相手などの苦手は、翌年には続かなかったので出していない。<br>
+      飛びやすさは、ほぼオッズに入っている。この印だけで人気を消しても得になるとは言えない。<br>「脚を余した」＝飛んだのに、上がりがレースの1〜2位。映像の流れがあるのは2026年9月以降のS級だけ。</div></details></div></div>`};
 }
 function nigeHtml(r, ent) {   // 返すもの：sum＝まとめに出す分、full＝詳しい説明、yomi＝自分の読みの記録
   const F = A && A.power ? favLine(r) : null, X = F && F.X, PW = (A && A.power && A.power[r.race_id]) || {}, z = X && (PW[X[0]] || {}).ks, T1 = "逃げる線と、人気が来なくなる原因";
@@ -1816,7 +1851,7 @@ function nigeHtml(r, ent) {   // 返すもの：sum＝まとめに出す分、fu
   const chip = ({k, o}) => `<span class="fc${k === wo ? " win" : ""}"${o < 10 || o > 300 ? ' style="opacity:.45"' : ""}><b>${k}</b><small>${o >= 100 ? Math.round(o) : o}倍</small></span>`;
   const card = c => {
     const cs = causeCombos(c, F, riv, lp), k = y ? y.c[c - 1] : 0, m = NG_MU[sell][c] / (1 - NG_MU[sell][0]), rt = (k + 10 * m) / (N + 10) / m, pay = cs.reduce((a, q) => a + q.p * q.o, 0) / cs.length * (NG_ADJ[c] || 1), need = Math.ceil(100 / pay);
-    const lv = N >= 10 ? (rt >= 1.3 ? '<span class="cb dn">この選手に多い</span>' : rt <= 0.7 ? '<span class="cb fl">この選手には少ない</span>' : "") : "", w = y && y.w[c], ex = (y && y.ex[c]) || [], ms = (y && y.m[c]) || 0;
+    const lv = N >= 10 ? (rt >= 1.3 ? '<span class="cb dn">この選手に多い</span>' : rt <= 0.7 ? '<span class="cb fl">この選手には少ない</span>' : "") : "", w = y && y.w[c], ex = (y && y.ex ? y.ex[c] : z.tb ? z.tb.l.filter(q => q.k === c && q.s === sell).slice(0, 2) : 0) || [], ms = (y && y.m[c]) || 0;
     return `<div class="kt${rc && rc.c === c ? " hit" : ""}"><div class="kth"><b>${HD[c]}</b></div>
       <div>同じ売れ方で来なかった${N}走のうち <b>${k}走</b>${lv}　今回の見込み <b>${pct(P.p[c])}%</b></div>
       ${k ? `<div>・${w ? `短評で分かった理由：${w.map(([t, n]) => `${esc(t)} <b>${n}走</b>`).join("、")}${k > ms ? `（短評なし${k - ms}走）` : ""}` : ms ? "短評はあるが、はっきりした理由は読めない" : "細かい理由の記録（短評）は無い"}</div>` : ""}${fact(c)}
