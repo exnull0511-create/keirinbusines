@@ -15,6 +15,11 @@
   買う時点 … b1＝締切1分前ごろ（0.3〜2分前の最後の記録。本命）、b3＝締切3分前ごろ（3〜5.5分前の最後の記録。手で買える時間として）
   比較用 … 急だが展でない目（同じレース・同じオッズの範囲）。これより良くなければ、展開を重ねた意味が無い
 
+LINE の通知（2027-01-01 に Shotaさんの依頼で追加）
+  監視（collector/watch.py）が、締切4.1〜2.5分前の最初の記録で live() を呼び、条件に合う目があれば LINE に1レース1通送る
+  （過去41日では b3 の記録と同じ目になる）。送る範囲は odds-watch.yml の KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。
+  送っても送らなくても、判定した目は paper_stack/line/YYYY-MM-DD.jsonl に締切前に残す：{"race_id", "label", "cls", "at", "min", "t", "line"（送る対象か）, "sent"（送れたか）}
+
 使い方
   python -m ai.kyu types --data data   # 展の一覧を作る（1回だけ。期間が決まっているので、作り直しても同じになる）
   毎朝の記録は ai/stack.py の中で作る（python -m ai.stack --data data）
@@ -135,6 +140,78 @@ def load_types(data):
     return set(ty)
 
 
+def snapshots(f, n):
+    """監視が記録した時系列 → [(締切まで何分, 3連単オッズ)]（古い順）"""
+    pts = []
+    for line in gzip.open(f, "rt", encoding="utf-8"):
+        try:
+            d = json.loads(line)
+        except ValueError:
+            continue
+        if d.get("v") and len(d["v"]) == len(PERMS[n]) and d.get("min_to_close") is not None:
+            pts.append((d["min_to_close"], d["v"]))
+    return pts
+
+
+def early_of(pts):
+    """10分前ごろ（8.5〜12.5分前の最初の記録）"""
+    return max((p for p in pts if 8.5 <= p[0] <= 12.5), key=lambda p: p[0], default=None)
+
+
+def cls_of(r):
+    rt = r.get("race_type") or ""
+    return "S" if "S級" in rt else "C" if "チャレンジ" in rt else "A"
+
+
+def pick(L, n, early, buy, types):
+    """条件に合う目を選ぶ（記録と LINE の通知で同じものを使う）。early・buy は3連単オッズの配列。
+    → (人気の先頭と番手, 売れ方, オッズの逆数の合計, 展の目, 比較用の目)。目は [目, 買う時点のオッズ, 10分前ごろのオッズ]。対象外のレースは None"""
+    g = roles(L, buy, n)
+    if not g:
+        return None
+    ro, pt = g
+    lid = {c: i for i, l in enumerate(L) for c in l}
+    pr, s = collections.Counter(), 0.0
+    rows = []
+    for k, o, o0 in zip(PERMS[n], buy, early):
+        if o and o > 0:
+            pr[k[:2]] += 1 / o
+            if o0 and o0 > 0:   # どちらの時点でも買えた目だけで見込みを数える
+                s += 1 / o
+                rows.append((k, o, o0))
+    top = pr.most_common(1)[0][0]
+    X = next((l for l in L if len(l) > 1 and set(top) == set(l[:2])), None)
+    if not X:
+        return None   # 人気の2人が同じ線の先頭と番手でない
+    t, c = [], []
+    for k, o, o0 in rows:
+        if LO <= o <= HI and o / o0 <= DROP and set(k[:2]) != set(X[:2]):
+            ty = f"{pt} {ro[k[0]]}{'=' if lid[k[0]] == lid[k[1]] else '/'}{ro[k[1]]}"
+            (t if ty in types else c).append(["-".join(map(str, k)), o, o0])
+    return X[:2], pt, s, t, c
+
+
+def live(r, f, types):
+    """締切前の判定（LINE の通知用）：監視の最後の記録を「買う時点」として、条件に合う目 → [[目, 今のオッズ, 10分前ごろのオッズ], ...]（無ければ空）"""
+    L = race_lines(r)
+    if is_girls(r) or not L or len(L) < 2:
+        return []
+    n = len(r["entries"])
+    pts = snapshots(f, n)
+    early = early_of(pts)
+    g = pick(L, n, early[1], pts[-1][1], types) if early and pts[-1] is not early else None
+    return sorted(g[3], key=lambda x: x[1]) if g else []
+
+
+def message(label, close, mins, t):
+    """LINE の文面"""
+    od = lambda o: f"{o:.0f}" if o >= 100 else f"{o:g}"
+    rows = [f"{k}　{od(o)}倍（10分前 {od(o0)}倍）" for k, o, o0 in t[:15]]
+    if len(t) > 15:
+        rows.append(f"ほか{len(t) - 15}点")
+    return "\n".join([f"{label} 締切{close}（あと{mins:.0f}分）", "急落×来やすい展開 3連単", *rows, "※記録中の条件です。勝てるとは確かめられていません"])
+
+
 def row(r, f, types):
     """1レース分の記録。急落した目が無ければ None"""
     L = race_lines(r)
@@ -144,49 +221,23 @@ def row(r, f, types):
     pay = {str(p.get("combo")).replace("=", "-"): p["payout"] / 100 for p in r.get("refund") or [] if p.get("bet") == "3連単" and p.get("payout")}
     if not pay:
         return None
-    pts = []
-    for line in gzip.open(f, "rt", encoding="utf-8"):
-        try:
-            d = json.loads(line)
-        except ValueError:
-            continue
-        if d.get("v") and len(d["v"]) == len(PERMS[n]) and d.get("min_to_close") is not None:
-            pts.append((d["min_to_close"], d["v"]))
-    early = max((p for p in pts if 8.5 <= p[0] <= 12.5), key=lambda p: p[0], default=None)
+    pts = snapshots(f, n)
+    early = early_of(pts)
     if not early:
         return None
-    rt = r.get("race_type") or ""
-    lid = {c: i for i, l in enumerate(L) for c in l}
     out = {"kind": "kyu", "race_id": r["race_id"], "date": r["date"], "venue": r.get("venue"), "race_no": r.get("race_no"),
-           "cls": "S" if "S級" in rt else "C" if "チャレンジ" in rt else "A", "min0": early[0], "pay": pay}
+           "cls": cls_of(r), "min0": early[0], "pay": pay}
     any_ = False
     for key, (a, b) in WIN.items():
         buy = min((p for p in pts if a <= p[0] <= b), key=lambda p: p[0], default=None)
-        g = roles(L, buy[1], n) if buy else None
+        g = pick(L, n, early[1], buy[1], types) if buy else None
         if not g:
             continue
-        ro, pt = g
-        pr, s = collections.Counter(), 0.0
-        rows = []
-        for k, o, o0 in zip(PERMS[n], buy[1], early[1]):
-            if o and o > 0:
-                pr[k[:2]] += 1 / o
-                if o0 and o0 > 0:   # どちらの時点でも買えた目だけで見込みを数える
-                    s += 1 / o
-                    rows.append((k, o, o0))
-        top = pr.most_common(1)[0][0]
-        X = next((l for l in L if len(l) > 1 and set(top) == set(l[:2])), None)
-        if not X:
-            continue   # 人気の2人が同じ線の先頭と番手でない
-        t, c = [], []
-        for k, o, o0 in rows:
-            if LO <= o <= HI and o / o0 <= DROP and set(k[:2]) != set(X[:2]):
-                ty = f"{pt} {ro[k[0]]}{'=' if lid[k[0]] == lid[k[1]] else '/'}{ro[k[1]]}"
-                (t if ty in types else c).append(["-".join(map(str, k)), o, o0])
+        fav, pt, s, t, c = g
         if t or c:
             any_ = True
             hit = lambda m: next((x[0] for x in m if x[0] in pay), None)
-            out.update(fav=X[:2], pat=pt)
+            out.update(fav=fav, pat=pt)
             out[key] = {"min": buy[0], "s": round(s, 5), "t": t, "c": c, "win": hit(t), "cwin": hit(c)}
     return out if any_ else None
 

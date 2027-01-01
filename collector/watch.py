@@ -32,6 +32,11 @@ AIの採点
   DIR/paper/YYYY-MM-DD.jsonl に追記する。集計（ai/paper.py）は各レースの締切前の最後の判定を使う。
   混戦レースの買い方H/I（ai/line.py の MIXED）も同時に判定する。Iは今節・前節の短評を DIR/races/ から読む（前日分が届いたら読み直す）。
 
+LINE の通知（急落×来やすい展開。条件は ai/kyu.py）
+  締切4.1〜2.5分前の最初の記録で判定し、条件に合う目があれば LINE に1レース1通送る（collector/notify_line.py）。
+  送る範囲は環境変数 KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。LINE の設定が無ければ判定を残すだけ。
+  判定は DIR/paper_stack/line/YYYY-MM-DD.jsonl に残す。送信は裏で行い、失敗してもオッズの記録は止めない。
+
 状態の保存: DIR/health/watch_status.json（今どのレースを見ているか、取得件数など。ダッシュボード用）
 時間切れ（GitHubの1回の上限。ジョブ開始からの分数で数える）・夜の待機の終わりには /tmp/odds_watch_continue を作り、
 ワークフローが次の回を起動する。
@@ -420,6 +425,61 @@ def judge(line, r, fac, v, ref=None, hist=None):
     return by
 
 
+LINE_FROM, LINE_TO = 4.1, 2.5   # 締切何分前の記録で、急落×来やすい展開の目を判定して LINE に送るか
+_KYU = {"types": None, "read": False, "done": [], "threads": []}   # done＝判定が終わり、まだファイルに書いていない分
+
+
+def notify_kyu(data, d, rid, x, r, f, mins):
+    """急落×来やすい展開の目を判定し、LINE に送る。1レース1回だけ。何が起きてもオッズの記録は止めない"""
+    if x.get("kyu") or not LINE_TO <= mins < LINE_FROM:
+        return
+    x["kyu"] = True
+    try:
+        import threading
+        from ai import kyu
+        from . import notify_line
+        if not _KYU["read"]:
+            _KYU.update(read=True, types=kyu.load_types(data))
+        t = kyu.live(r, f, _KYU["types"]) if _KYU["types"] else []
+        if not t:
+            return
+        log = data / "paper_stack" / "line" / f"{d.isoformat()}.jsonl"
+        if log.exists() and f'"race_id": "{rid}"' in log.read_text(encoding="utf-8"):
+            return   # 引き継ぐ前の回がもう判定している
+        cls, mode = kyu.cls_of(r), os.environ.get("KYU_LINE", "off")
+        rec = {"race_id": rid, "label": x["label"], "cls": cls, "at": now_jst().isoformat(timespec="seconds"), "min": round(mins, 2), "t": t,
+               "line": mode == "all" or (mode == "S" and cls == "S"), "sent": False}
+
+        def _send():   # LINE が遅くてもオッズの取得を待たせないよう、裏で送る
+            try:
+                if rec["line"]:
+                    rec["sent"] = notify_line.send(kyu.message(x["label"], x["close"].strftime("%H:%M"), mins, t))
+            except Exception as e:
+                print("  ! 急落の通知に失敗", rid, type(e).__name__, flush=True)
+            _KYU["done"].append(rec)
+            print(now_jst().strftime("%H:%M"), "急落×来やすい展開", x["label"], len(t), "点", "LINEに送信" if rec["sent"] else "（送信なし）", flush=True)
+        th = threading.Thread(target=_send, daemon=True)
+        _KYU["threads"].append(th)
+        th.start()
+    except Exception as e:
+        print("  ! 急落の判定に失敗", rid, type(e).__name__, e, flush=True)
+
+
+def write_kyu(data, d, wait=0):
+    """判定した目をファイルに残す。data への書き込みは本体だけで行う（裏で書くと、data ブランチへの保存とぶつかるため）。wait＝送信中の分を最大何秒待つか"""
+    try:
+        for th in _KYU["threads"] if wait else ():
+            th.join(wait)
+        if _KYU["done"]:
+            log = data / "paper_stack" / "line" / f"{d.isoformat()}.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "a", encoding="utf-8") as f:
+                while _KYU["done"]:
+                    f.write(json.dumps(_KYU["done"].pop(0), ensure_ascii=False) + "\n")
+    except Exception as e:
+        print("  ! 急落の判定の保存に失敗", e, flush=True)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--data", type=Path, required=True)
@@ -638,6 +698,7 @@ def main(argv=None):
                         x["n"] = t["n"]
                         if mins >= 2.5:
                             x["ref"] = t["v"]   # 締切3分前ごろのオッズ（直前の動きの基準）
+                        notify_kyu(a.data, d, rid, x, R[rid], folder / f"{rid}.jsonl.gz", mins)
                         # 締切3分前〜締切: 推奨の判定（ペーパートレード）
                         # 混戦の買い方H/IはAIを使わないので、AIの採点を待たずに判定する
                         if 0 < mins <= FAST:
@@ -691,6 +752,7 @@ def main(argv=None):
         if not a.no_push and time.time() - last_health >= 1800:
             subprocess.run("gh workflow run health.yml --ref main", shell=True)
             last_health = time.time()
+        write_kyu(a.data, d)
         if not a.no_push and (time.time() - last_push) / 60 >= a.push_every:
             write_moves(a.data, todo)
             write_results(a.data, d, todo)
@@ -698,6 +760,7 @@ def main(argv=None):
             last_push = time.time()
         nxt = min([x["next"] for x in todo.values() if not x["done"]] + [res_due(x) for x in todo.values() if res_pending(x)], default=now_jst())
         time.sleep(min(max((nxt - now_jst()).total_seconds(), 2), 60))
+    write_kyu(a.data, d, wait=16)
     write_moves(a.data, todo)
     write_results(a.data, d, todo)   # 最後の保存（ワークフローの最後の push で data ブランチへ）
     finished = all(x["done"] for x in todo.values()) and not handed

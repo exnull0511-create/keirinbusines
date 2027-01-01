@@ -38,6 +38,10 @@ jobs:
         run: python -u -m collector.watch --data data --wait
       - name: 監視
         run: python -u -m collector.watch --data data
+        env:   # 急落×来やすい展開の目を LINE に送る（ai/kyu.py）。S＝S級だけ / all＝全部 / off＝送らない。無料枠は月200通（全部だと月400通ほど）
+          KYU_LINE: "S"
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
       - if: always()
         run: |
           cd data && git checkout -- state 2>/dev/null || true; git clean -fdq state 2>/dev/null || true; cd ..

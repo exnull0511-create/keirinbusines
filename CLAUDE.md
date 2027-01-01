@@ -36,6 +36,7 @@
 | `collector/kdreams.py` | Kドリームスの取得と解析（`Client`、`parse_race`、`SiteDown`） |
 | `collector/run.py` | 日次収集・過去分の取得（`races_on`、`Store`） |
 | `collector/watch.py` | 締切前のオッズ監視と直前の推奨判定。引き継ぎの仕組みもここ |
+| `collector/notify_line.py` | LINE への通知（Messaging API。オートレースの auotrace と同じ仕組み）。送るのは急落×来やすい展開の目だけ（監視の `notify_kyu`）。範囲は `odds-watch.yml` の `KYU_LINE`（S / all / off）。鍵は Secrets の `LINE_CHANNEL_ACCESS_TOKEN`・`LINE_USER_ID`。無料枠は月200通 |
 | `collector/weather.py` | 各場の1時間ごとの風・気温・降水量 |
 | `collector/video.py` | レース映像を Gemini で数値化（盲検・確認問題つき） |
 | `ai/train.py` | 確率AI（LightGBM）とライン補正の学習 → `models/latest.pkl` |
@@ -74,6 +75,7 @@
 | past | 手動 | 過去の日の予想アシストを作る（`ai/past.py`。4つに分けて同時に） |
 | neba | 手動 | インネバ・飛びつきの記録（`ai/neba.py`） |
 | probe | 手動 | サイト調査（`tools/probe_web.py`）。Winticket は GitHub から「アクセス制限」なので対象外 |
+| line-test | 手動 | LINE のテスト送信と、今月の残りの通数の確認 |
 | live-score, backfill | 手動のみ（定期は停止） | 旧方式の採点、過去分の取得（2024-01以降は取得済み） |
 
 ### data ブランチ
@@ -81,7 +83,7 @@
 |---|---|
 | `races/YYYY/YYYY-MM-DD.jsonl.gz` | 1行1レース（出走表、ライン、コメント、結果、払戻、確定オッズ、票数など）。2024-01〜 |
 | `odds_ts/YYYY-MM-DD/<race_id>.jsonl.gz` | 締切前オッズの時系列。1行1時点：`at`、`close`、`min_to_close`、`votes`、`n`、`v`（3連単、車番の順列順） |
-| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収。`kyu` は急落の記録（`ai/kyu.py`）、`kyu_types.json` はその固定した展開の一覧（消さない・変えない） |
+| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収。`kyu` は急落の記録（`ai/kyu.py`）、`kyu_types.json` はその固定した展開の一覧（消さない・変えない）、`line/YYYY-MM-DD.jsonl` は締切前に判定して LINE に送った目（`sent` が送れたか） |
 | `paper/YYYY-MM-DD.jsonl`, `paper/summary.json` | 推奨の判定記録（`src=watch` が監視の判定）と集計（`rules.<買い方>.total / months / drift / hits`） |
 | `live/`, `models/latest.pkl`, `models/lead.json` | 当日の採点、学習済みモデル |
 | `health/` | `status.json`、`watch_status.json`、`dashboard.json`、`log.jsonl` |

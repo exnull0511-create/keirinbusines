@@ -1,0 +1,18 @@
+name: line-test
+# LINE通知の設定確認用（手動）。テストのメッセージを1通送り、今月の残りの通数をログに出す。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m collector.notify_line "競輪AIオフィスからのテスト通知です。この後、急落×来やすい展開の買い目が出たレースを、締切3〜4分前に送ります。"
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
