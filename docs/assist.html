@@ -728,6 +728,18 @@ async function settle(bets) {
     }
   }
 }
+// 急落×来やすい展開の記録（ai/kyu.py。買わずに記録だけ・推奨ではない）。毎朝の収集のあとに前日分が加わる
+async function kyuCard() {
+  const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
+  let K;
+  try { const r = await fetch(RAW + "paper_stack/summary.json?t=" + Date.now()); if (!r.ok) throw Error("状態" + r.status); K = (await r.json()).kyu; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
+  const why = `<p class="note">締切10分前より2割以上オッズが下がった目のうち、過去に市場の見込みより来ていた展開の目（人気の2人の1・2着は除く、10〜300倍）。条件は2027/1/1に固定。</p>`;
+  if (!K || !K.real) return box(why + `<p class="note">${K === null ? "条件の一覧が読めないため、記録が止まっています" : "最初の記録は 1/2 の朝に出ます"}</p>`);
+  const R = K.real, P = K.past, row = (t, x) => `<tr><td>${t}</td><td>${x.pts}</td><td>${x.hits}（${x.exp}）</td><td>${x.even == null ? "－" : x.even + "%"}${x.lo != null ? `<small>（${x.lo}〜${x.hi}）</small>` : ""}</td></tr>`;
+  return box(why + (R.days ? `<div class="s">1/1から${R.days}日分</div><table class="bt"><tr><th></th><th>点数</th><th>当たり（見込み）</th><th>回収（偶然の幅）</th></tr>${row("締切1分前に買う", R.b1)}${row("　50〜300倍だけ", R.b1_50)}${row("　S級だけ", R.b1_S)}${row("締切3分前に買う", R.b3)}${row("比べる用：急落したが来やすい展開でない", R.b1_ctl)}</table>
+    ${R.list.length ? `<details><summary>当たった目（新しい${R.list.length}本）</summary><div class="s">${R.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍`).join("<br>")}</div></details>` : ""}` : `<p class="note">最初の記録は 1/2 の朝に出ます</p>`) +
+    `<p class="note">回収は、どの目が当たっても払戻が同じになる買い方。当たりが5本になるまで偶然の幅は出ません。条件を決める前の${P.days}日は${P.b1.even}%（${P.b1.lo}〜${P.b1.hi}）でしたが、良い形を選んだ数字なので当てにしないこと。はっきりするまで半年ほどかかる見込みです。</p>`);
+}
 async function loadMine() {
   const el = document.getElementById("mine");
   if (!tok()) {
@@ -738,7 +750,7 @@ async function loadMine() {
   el.innerHTML = '<p class="note">読み込み中…</p>';
   let bets;
   try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
-  await Promise.all([settle(bets), loadYomi().then(ySettleAll)]);
+  const [kyu] = await Promise.all([kyuCard(), settle(bets), loadYomi().then(ySettleAll)]);
   const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
@@ -750,7 +762,7 @@ async function loadMine() {
   el.innerHTML = `${yomiCard()}<div class="card"><b>買い目の成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
-    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div>${kyu}${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
 }
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};

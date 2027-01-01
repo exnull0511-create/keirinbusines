@@ -47,6 +47,7 @@
 | `ai/kuzure.py` | 逃げた線と、人気の買い目が来なくなる原因：その選手が先頭の線が同じ売れ方（前から・番手から）をした過去のレースを、逃げたか・10通りの原因で分けて数え、短評の理由と実例を付ける → `assist/` の `power` の `ks`。画面は予想アシストの「逃げる線と、人気が来なくなる原因」（推奨ではない） |
 | `ai/tenkai_stats.py` | 売れ方のパターン（独占・一強・二強・混戦 × 1番人気のオッズ）ごとの「市場が見ている展開」の実績 → `assist/tenkai_stats.json`（毎朝の収集のあと） |
 | `ai/stack.py` | 重ねた条件のペーパートレード（記録だけ・推奨ではない）：市場の展開1位が「先頭押し切り・番手2着」×333バンク×映像の自力×締切前の動き、と単騎×勝ち切り力の上位2割、叩く線の折り返し（`tataki`。2026-12-27 から）、崩れたときの穴の形（`ori`。2026-12-28 から） → `paper_stack/`（毎朝の収集のあと。2026-12-22 から） |
+| `ai/kyu.py` | 急落×来やすい展開×人気の2人以外の記録（記録だけ・推奨ではない。条件は 2027-01-01 に固定、途中で変えない）。`ai/stack.py` から毎朝呼ばれる → `paper_stack/`（`kind: kyu`、`summary.json` の `kyu`）。画面は予想アシストの「自分の記録」タブ |
 | `ai/past.py` | 過去の日を予想アシストで見られるようにする：その日より前のデータだけで出走表・結果・予想アシスト用データを作る（オッズは締切2〜5分前の記録、無い日は確定オッズ）。画面は `assist.html?d=YYYY-MM-DD`、結果を隠して練習できる |
 | `ai/neba.py` | インネバ（内で粘る）・飛びつきを短評から Gemini に読ませて、誰が・誰に・本当に起きたかを記録し、選手ごとに数える → `neba/`（手動の neba ワークフロー） |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
@@ -80,7 +81,7 @@
 |---|---|
 | `races/YYYY/YYYY-MM-DD.jsonl.gz` | 1行1レース（出走表、ライン、コメント、結果、払戻、確定オッズ、票数など）。2024-01〜 |
 | `odds_ts/YYYY-MM-DD/<race_id>.jsonl.gz` | 締切前オッズの時系列。1行1時点：`at`、`close`、`min_to_close`、`votes`、`n`、`v`（3連単、車番の順列順） |
-| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収 |
+| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収。`kyu` は急落の記録（`ai/kyu.py`）、`kyu_types.json` はその固定した展開の一覧（消さない・変えない） |
 | `paper/YYYY-MM-DD.jsonl`, `paper/summary.json` | 推奨の判定記録（`src=watch` が監視の判定）と集計（`rules.<買い方>.total / months / drift / hits`） |
 | `live/`, `models/latest.pkl`, `models/lead.json` | 当日の採点、学習済みモデル |
 | `health/` | `status.json`、`watch_status.json`、`dashboard.json`、`log.jsonl` |

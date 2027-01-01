@@ -27,6 +27,8 @@
       「先頭⇔番手の折り返し → 3着に想定の先頭」の2点を記録（10〜300倍の目だけ）。折り返しの3着全部は "ana" に入れる。
       45%以上を本番、45%未満は比較用。過去（2025-01〜2026-12・確定オッズ・45%以上）の均等払戻は S級105%（偶然の幅82〜125%）、
       A級103%（同86〜120%）、チャレンジ66%（同43〜88%）。多くの形から一番良いものを選んだので、良く出すぎている。
+  - 別の記録（2027-01-01 から）：急落 × 来やすい展開 × 人気の2人以外（kind "kyu"）。条件・形式・保存先は ai/kyu.py の説明を参照。
+      買う時点が締切1分前ごろと3分前ごろの2通りで、集計は summary.json の "kyu"（ほかの記録と回収の数え方が違うので "rules" には入れない）。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -44,7 +46,7 @@
        "share"（この折り返しの見込み）, "nob"（想定の線の先頭が主導権を取れなかったか）ほかは同じ形
      単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
   paper_stack/summary.json
-     {"updated_at", "from", "to", "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
+     {"updated_at", "from", "to", "kyu"（ai/kyu.py の説明を参照）, "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
         "all": {"pts", "ret", "roi", "hits"}, "ana": {...}, "dutch": {"roi"}, "months": {YYYY-MM: {"races", "all_roi", "ana_roi"}}}}}
 """
 import argparse
@@ -54,6 +56,8 @@ import itertools
 import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+from ai import kyu
 
 BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
 SHARE_MIN = 0.35
@@ -408,6 +412,8 @@ def main(argv=None):
     outdir = a.data / "paper_stack"
     outdir.mkdir(parents=True, exist_ok=True)
     allrows = []
+    types = kyu.load_types(a.data)
+    done = []   # 結果が出ている日
     for d in days:
         rows = []
         try:   # その日の朝に付けた主導権の見込み（後から付け直さない）
@@ -441,17 +447,29 @@ def main(argv=None):
                     rows.append(x)
             except Exception as e:
                 print(f"! 崩れの穴の判定に失敗 {f.name} {e}", flush=True)
+            try:
+                x = kyu.row(r, f, types) if types else None
+                if x:
+                    rows.append(x)
+            except Exception as e:
+                print(f"! 急落の判定に失敗 {f.name} {e}", flush=True)
+        if any(r["date"] == d for r in races.values()):
+            done.append(d)
         if rows:
             (outdir / f"{d}.jsonl").write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), encoding="utf-8")
         allrows += rows
     summ = {"updated_at": datetime.now(JST).isoformat(timespec="seconds"),
             "from": allrows[0]["date"] if allrows else None, "to": allrows[-1]["date"] if allrows else None,
             "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
-            "rules": summarize(allrows)}
+            "kyu": kyu.summary(allrows, done) if types else None, "rules": summarize(allrows)}
     (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
     for nm, s in summ["rules"].items():
         print(f"{nm:18} {s['races']:4d}件 的中{s['hit']:3d}（見込み{s['exp']}）"
               f" 全目 回収{s['all']['roi']}%（{s['all']['hits']}回）　均等払戻 回収{s['dutch']['roi']}%　穴目 回収{s['ana']['roi']}%（{s['ana']['hits']}回）", flush=True)
+    for nm, t in (("real", "2027-01-01から"), ("past", "それより前")) if types else ():
+        for k in ("b1", "b1_ctl", "b3"):
+            s = summ["kyu"][nm][k]
+            print(f"急落×来やすい展開 {t} {k} {s['races']}レース {s['pts']}点 当たり{s['hits']}（見込み{s['exp']}） 均等払戻 回収{s['even']}%（{s['lo']}〜{s['hi']}）", flush=True)
 
 
 if __name__ == "__main__":
