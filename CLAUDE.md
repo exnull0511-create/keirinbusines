@@ -58,7 +58,7 @@
 | `supabase/functions/odds/index.ts` | 予想アシストの「最新オッズで取り直す」ボタン用の窓口（Supabase Edge Function。Kドリームスから今の3連単オッズを取る） |
 | `docs/note.html` | noteの公開成績（買い手が見るページ。GitHubの名前やAIの数字は載せない）。予想アシストの「noteで売る」で登録した買い目を載せ、締切前に登録した分だけを成績に数える。買い目は締切後に公開 |
 | `supabase/functions/note-results/index.ts` | 公開成績の窓口（結果待ちに当たり外れを付けてから、公開してよい分だけ返す）。記録は Supabase の `keirin.bets`（`note_at`・`note_url`） |
-| `docs/assist.html` | 予想アシスト。「⑥ 自分の読みを記録」で選んだ逃げる線と決まり方は Supabase の `keirin.yomi` に残し、「自分の記録」タブの「読みの成績」で画面の一番手と比べる（本番＝締切前、練習＝過去の日で結果を見る前） |
+| `docs/assist.html` | 予想アシスト。レース画面で開いたまま出すのは「まとめ」（`matomeHtml`）と「並び」だけ。ほかは題名だけの欄にたたむ（`foldsHtml`）。**新しい分析は、上に欄を足さずに、たたんだ欄の中に入れる**。「自分の読みを記録」で選んだ逃げる線と決まり方は Supabase の `keirin.yomi` に残し、「自分の記録」タブの「読みの成績」で画面の一番手と比べる（本番＝締切前、練習＝過去の日で結果を見る前） |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
 | `docs/tenkai_method.md` | 展開予想のやり方（S級）：初手→主導権の本命→位置→分かれ道→市場からずらしてよい量（2年分で確かめた数字だけ） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
