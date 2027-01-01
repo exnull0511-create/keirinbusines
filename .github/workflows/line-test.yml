@@ -11,6 +11,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
+      - name: 鍵が見えているか（あるかないかだけを出す。値は出さない。リポジトリもログも公開のため）
+        run: |
+          echo "LINE_CHANNEL_ACCESS_TOKEN  Secrets にある: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN != '' }}  ／ Variables に入れてしまっている: ${{ vars.LINE_CHANNEL_ACCESS_TOKEN != '' }}"
+          echo "LINE_USER_ID  Secrets にある: ${{ secrets.LINE_USER_ID != '' }}  ／ Variables に入れてしまっている: ${{ vars.LINE_USER_ID != '' }}"
+          echo "比べる用 GEMINI_API_KEY  Secrets にある: ${{ secrets.GEMINI_API_KEY != '' }}"
       - uses: actions/checkout@v4
       - run: python3 -m collector.notify_line "競輪AIオフィスからのテスト通知です。この後、急落×来やすい展開の買い目が出たレースを、締切3〜4分前に送ります。"
         env:
