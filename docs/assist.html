@@ -95,7 +95,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .skh{flex-wrap:wrap;justify-content:space-between}.skh>span{white-space:nowrap}.skh>span:last-child{font-size:13px}.skt{margin-top:6px}.skr{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:12.5px;line-height:1.45}.skr .fc{flex:0 0 62px}
 .kyq .kqi,.kyq .kqf{border-top:1px solid var(--line);padding:8px 0;margin-top:8px}.kyq .kqi{cursor:pointer}.kqh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.kyq.on{border:2px solid var(--warn)}.kqg{margin-left:auto;color:var(--acc);font-size:12px}.kyq details{margin-top:8px}
-.kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
+.kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kqt{display:inline-block;border-radius:6px;padding:1px 7px;margin-right:6px;font-size:12px;border:1px solid var(--line)}.kqt.yosou{background:var(--acc);border-color:var(--acc);color:var(--card)}.kyq .kqr+div:not(.kqr){margin-top:6px}.kyq .nw{white-space:nowrap}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
 .vc{display:flex;align-items:center;gap:12px;cursor:pointer;padding:14px}.vl{width:88px;text-align:center}.vn{font-size:20px;font-weight:800}
 .vr{flex:1}.rn{font-size:24px;font-weight:800;line-height:1.1}.vx{font-size:26px;color:var(--sub)}
@@ -518,19 +518,37 @@ let SAKU = null;   // 線ごとの作戦の表（ai/sakusen.py が作る。固�
 fetch(RAW + "models/sakusen.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { SAKU = j; if (T) drawToday(); }).catch(() => {});
 fetch(RAW + "assist/tenkai_stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { TSTAT = j; if (T) drawToday(); }).catch(() => {});
 let RES = {};
-// 急落×来やすい展開の目。監視が締切3〜4分前に判定して、すぐ保存する（翌朝の記録 ai/kyu.py と同じ計算。S級は LINE にも送る）
-let KQ = [], KQOPEN = false, KQERR = false;
-function loadKyu() {
-  fetch(RAW + "paper_stack/line/" + dt + ".jsonl?t=" + Date.now()).then(r => { if (!r.ok && r.status !== 404) throw Error("状態" + r.status); return r.ok ? r.text() : ""; }).then(t => {   // 404＝今日はまだ1つも出ていない
-    const was = KQERR; KQERR = false;
-    const L = t.split("\n").filter(Boolean).map(l => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(x => x && x.t && x.t.length);
-    if (was || (L.length && L.length !== KQ.length)) { if (L.length) KQ = L; drawToday(); }
-  }).catch(() => { if (!KQERR) { KQERR = true; drawToday(); } });
+// 締切前の買い目。監視が締切3〜4分前に判定して、すぐ保存する。
+// 展開予想＝今ある情報を全部つないだ展開予想の50〜300倍（ai/tenkai_all.py。目は [目, オッズ, うちの見込み, 傷, 金額の目安]。見送りのレースは目が空）
+// 急落＝急落×来やすい展開の目（翌朝の記録 ai/kyu.py と同じ計算。S級は LINE にも送る。目は [目, オッズ, 10分前のオッズ]）
+const KQF = {yosou: "展開予想", line: "急落"};
+let KQ = [], KQN0 = -1, KQSKIP = {}, KQOPEN = false, KQERR = false;
+async function loadKyu() {
+  try {
+    const got = await Promise.all(Object.keys(KQF).map(async kd => {
+      const r = await fetch(RAW + "paper_stack/" + kd + "/" + dt + ".jsonl?t=" + Date.now());
+      if (!r.ok && r.status !== 404) throw Error("状態" + r.status);   // 404＝今日はまだ1つも判定していない
+      return (r.ok ? await r.text() : "").split("\n").filter(Boolean).map(l => { try { return {...JSON.parse(l), kd}; } catch (e) { return null; } }).filter(x => x && x.t);
+    }));
+    const L = got.flat().map(x => x.kd === "yosou" ? {...x, t: x.t.filter(y => y[4])} : x), was = KQERR;
+    KQERR = false;
+    if (L.length < KQN0 || (L.length === KQN0 && !was)) return;   // 変わりなし（古い控えが返ってきたときも今の表示を残す）
+    KQN0 = L.length;
+    KQ = L.filter(x => x.t.length);
+    KQSKIP = Object.fromEntries(L.filter(x => x.kd === "yosou" && !x.t.length).map(x => [x.race_id, 1]));
+    drawToday();
+  } catch (e) { if (!KQERR) { KQERR = true; drawToday(); } }
 }
-const KQC = {S: "S級", A: "A級", C: "チャレンジ"}, kqo = o => o >= 100 ? Math.round(o) : o;
+const KQC = {S: "S級", A: "A級", C: "チャレンジ"}, kqo = o => o >= 100 ? Math.round(o) : o, kqp = p => Math.round(p * 100) + "%";
 const kqOpen = r => r.close_time && nowHM() <= r.close_time;
-const kqAll = () => KQ.map(x => [x, T.races.find(r => r.race_id === x.race_id)]).filter(([, r]) => r).sort((a, b) => a[1].close_time.localeCompare(b[1].close_time));
-const kqRows = x => x.t.map(([k, o, o0]) => `<div class="kqr"><b>${esc(k)}</b><span>${kqo(o)}倍</span><span class="s">10分前 ${kqo(o0)}倍</span></div>`).join("");
+const kqAll = () => KQ.map(x => [x, T.races.find(r => r.race_id === x.race_id)]).filter(([, r]) => r).sort((a, b) => a[1].close_time.localeCompare(b[1].close_time) || a[1].race_id.localeCompare(b[1].race_id));
+const kqTag = x => `<span class="kqt ${x.kd}">${KQF[x.kd]}</span>`;
+const kqRows = x => x.kd === "yosou"
+  ? `<div>${kqTag(x)}<b>${esc(x.line.join("-"))}の${x.line.length > 1 ? "線" : "単騎"}が逃げる</b> <span class="s">うち${kqp(x.p)}・市場${kqp(x.m)}</span></div>
+    <div class="s">そのとき1着は ${x.top.slice(0, 2).map(([c, p]) => `${c}番 ${kqp(p)}`).join("、")}</div>` +
+    x.t.map(([k, o, , , y]) => `<div class="kqr"><b>${esc(k)}</b><span>${kqo(o)}倍</span><span class="s">${y}円</span></div>`).join("")
+  : `<div>${kqTag(x)}<span class="s">${x.sent ? "LINEにも送信" : ""}</span></div>` +
+    x.t.map(([k, o, o0]) => `<div class="kqr"><b>${esc(k)}</b><span>${kqo(o)}倍</span><span class="s">10分前 ${kqo(o0)}倍</span></div>`).join("");
 // 結果：出た目の中に当たりがあったか（同着で3連単が2つあるときは両方見る）
 function kqRes(x) {
   const w = ((RES[x.race_id] || {}).refund || []).filter(p => p.bet === "3連単" && p.payout).map(p => [String(p.combo).replace(/=/g, "-"), p.payout / 100]);
@@ -538,23 +556,27 @@ function kqRes(x) {
   const h = w.find(([k]) => x.t.some(y => y[0] === k));
   return h ? {hit: true, t: `<b class="ok">当たり ${esc(h[0])} ${kqo(h[1])}倍</b>`} : {t: `はずれ（${w.map(([k, o]) => `${esc(k)} ${kqo(o)}倍`).join("、")}）`};
 }
-const KQN = '<div class="s">10分前より2割以上下がった、過去に来やすかった展開の目。記録中で、勝てるとは確かめられていません。</div>';
-// 開催場の一覧の上に出す分
+// 出ている種類だけ説明を付ける
+const kqNote = L => (L.some(x => x.kd === "yosou") ? '<div class="s">展開予想＝市場が安く見ている逃げ方の50〜300倍。金額は目安。過去3年の回収は約101%で、勝てるとは確かめられていません。</div>' : "") +
+  (L.some(x => x.kd === "line") ? '<div class="s">急落＝10分前より2割以上下がった、過去に来やすかった展開の目。記録中で、勝てるとは確かめられていません。</div>' : "");
+// 開催場の一覧の上に出す分（同じレースは1つにまとめる）
 function kqHome() {
   if (PAST) return "";
-  const L = kqAll(), op = L.filter(([, r]) => kqOpen(r)), fin = L.filter(([, r]) => !kqOpen(r)).reverse(), hit = fin.filter(([x]) => kqRes(x).hit).length;
-  const head = (x, r) => `<div class="kqh"><b>${esc(r.venue)}${r.race_no}R</b> <span class="s">${KQC[x.cls] || ""}${x.sent ? "・LINEにも送信" : ""}</span>`;
-  return `<div class="card kyq${op.length ? " on" : ""}"><b>急落×来やすい展開の買い目</b><span class="s">　3連単</span>` +
-    (op.length ? op.map(([x, r]) => `<div class="kqi" onclick="go('${esc(r.venue)}', ${r.race_no})">${head(x, r)} ${untilText(r)}<span class="kqg">レースを見る ›</span></div>${kqRows(x)}</div>`).join("") + KQN
-      : KQERR ? '<div class="s">読み込めませんでした。30秒ごとに自動で読み直します。</div>' : '<div class="s">今は出ていません。条件に合うレースがあれば、締切3〜4分前にここに出ます（全部の級。S級はLINEにも届きます）。</div>') +
-    (fin.length ? `<details ${KQOPEN ? "open" : ""} ontoggle="KQOPEN=this.open"><summary>締切が過ぎた分　${fin.length}レース・当たり${hit}</summary>${fin.map(([x, r]) => `<div class="kqf">${head(x, r)} <span class="s">${esc(r.close_time)}</span></div><div class="s">${x.t.map(y => `${esc(y[0])}（${kqo(y[1])}倍）`).join("　")}</div><div class="s">${kqRes(x).t}</div></div>`).join("")}</details>` : "") + `</div>`;
+  const L = kqAll(), op = L.filter(([, r]) => kqOpen(r)), fin = L.filter(([, r]) => !kqOpen(r)).reverse(), rs = [...new Set(op.map(([, r]) => r))], sk = Object.keys(KQSKIP).length;
+  const head = r => `<b>${esc(r.venue)}${r.race_no}R</b>`;
+  const sum = Object.keys(KQF).map(kd => { const q = fin.filter(([x]) => x.kd === kd); return q.length ? `${KQF[kd]} ${q.length}レース・当たり${q.filter(([x]) => kqRes(x).hit).length}` : ""; }).filter(Boolean).join("　");
+  return `<div class="card kyq${op.length ? " on" : ""}"><b>締切前の買い目</b><span class="s">　3連単</span>` +
+    (rs.length ? rs.map(r => `<div class="kqi" onclick="go('${esc(r.venue)}', ${r.race_no})"><div class="kqh">${head(r)} <span class="s">${KQC[op.find(([, q]) => q === r)[0].cls] || ""}</span> ${untilText(r)}<span class="kqg">レースを見る ›</span></div>${op.filter(([, q]) => q === r).map(([x]) => kqRows(x)).join("")}</div>`).join("") + kqNote(op.map(([x]) => x))
+      : KQERR ? '<div class="s">読み込めませんでした。30秒ごとに自動で読み直します。</div>' : '<div class="s">今は出ていません。条件に合うレースがあれば、締切3〜4分前にここに出ます。</div>') +
+    (fin.length ? `<details ${KQOPEN ? "open" : ""} ontoggle="KQOPEN=this.open"><summary>締切が過ぎた分　${sum}</summary>${sk ? `<div class="s">展開予想で見送ったのは${sk}レース</div>` : ""}${fin.map(([x, r]) => `<div class="kqf"><div class="kqh">${kqTag(x)}${head(r)} <span class="s">${esc(r.close_time)}</span></div><div class="s">${x.t.map(y => `<span class="nw">${esc(y[0])}（${kqo(y[1])}倍）</span>`).join("　")}</div><div class="s">${kqRes(x).t}</div></div>`).join("")}</details>` : "") + "</div>";
 }
 // レースの画面に出す分：このレースの目と、締切前のほかのレースへの案内
 function kqRace(r) {
   if (PAST) return "";
-  const x = KQ.find(y => y.race_id === r.race_id), ot = kqAll().filter(([y, q]) => kqOpen(q) && y !== x);
-  return ot.map(([, q]) => `<div class="kql" onclick="go('${esc(q.venue)}', ${q.race_no}, false)">急落×来やすい展開の目が出ています：<b>${esc(q.venue)}${q.race_no}R</b> ${untilText(q)} ›</div>`).join("") +
-    (x ? `<div class="kyq on kqb"><b>急落×来やすい展開の買い目</b><div class="s">3連単。オッズは締切${Math.round(x.min)}分前（${esc(x.at.slice(11, 16))}）</div>${kqRows(x)}${kqOpen(r) ? "" : `<div class="s">${kqRes(x).t}</div>`}${KQN}</div>` : "");
+  const X = KQ.filter(y => y.race_id === r.race_id), ot = [...new Set(kqAll().filter(([, q]) => kqOpen(q) && q !== r).map(([, q]) => q))];
+  return ot.map(q => `<div class="kql" onclick="go('${esc(q.venue)}', ${q.race_no}, false)">締切前の買い目が出ています：<b>${esc(q.venue)}${q.race_no}R</b> ${untilText(q)} ›</div>`).join("") +
+    (X.length ? `<div class="kyq on kqb"><b>締切前の買い目</b> <span class="s">3連単。オッズは締切${Math.round(X[0].min)}分前（${esc(X[0].at.slice(11, 16))}）</span>${X.map(x => kqRows(x) + (kqOpen(r) ? "" : `<div class="s">${kqRes(x).t}</div>`)).join("")}${kqNote(X)}</div>` : "") +
+    (KQSKIP[r.race_id] ? '<div class="s">展開予想は見送り（市場より安い展開に、買える50〜300倍がない）</div>' : "");
 }
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
@@ -816,6 +838,18 @@ async function tkbCard() {
     ${R.list.length ? `<details><summary>当たった目（新しい${R.list.length}本）</summary><div class="s">${R.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}` : first) +
     `<p class="note">傷＝①逃げた線の先頭が3着に残る目 ②200倍以上の目 ③先頭の得点が番手より0〜3点だけ上。過去3年では108%（偶然の幅95〜121%）でしたが、条件を選ぶのに使った期間なので良く出やすい数字です。当たりは約37レースに1回。半年たっても偶然の幅は上下30%ほど残るので、100%を超えるかどうかは1年以上見ないと分かりません。</p>`);
 }
+// 締切前に出した展開予想の成績（ai/tenkai_all.py）
+async function zenCard() {
+  const box = b => `<div class="card"><b>展開予想（締切前に出した目）の成績</b>${b}</div>`;
+  let Z;
+  try { Z = (await paperSum()).zen; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
+  if (!Z || !Z.seen) return box('<p class="note">最初の成績は 1/4 の朝に出ます（1/3 の分から数えます）</p>');
+  const x = Z.b3, yen = v => v.toLocaleString() + "円";
+  return box(`<div class="big">${x.roi == null ? "－" : x.roi + "%"}${x.lo != null ? `<small class="s">（偶然の幅 ${x.lo}〜${x.hi}%）</small>` : ""}</div>
+    <div class="s">1/3から${Z.days}日　${Z.seen}レース中 ${x.races}レースを買い、${Z.seen - x.races}レースを見送り<br>${x.pts}点で当たり${x.hits}（市場の見込みは${x.exp}）　${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}</div>
+    ${Z.list.length ? `<details><summary>当たった目（新しい${Z.list.length}本）</summary><div class="s">${Z.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}
+    <p class="note">過去3年では約101%、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。</p>`);
+}
 async function kyuCard() {
   const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
   let K;
@@ -837,7 +871,7 @@ async function loadMine() {
   el.innerHTML = '<p class="note">読み込み中…</p>';
   let bets;
   try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
-  const [kyu, saku, tkb] = await Promise.all([kyuCard(), sakuCard(), tkbCard(), settle(bets), loadYomi().then(ySettleAll)]);
+  const [zen, kyu, saku, tkb] = await Promise.all([zenCard(), kyuCard(), sakuCard(), tkbCard(), settle(bets), loadYomi().then(ySettleAll)]);
   const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
@@ -849,7 +883,7 @@ async function loadMine() {
   el.innerHTML = `${yomiCard()}<div class="card"><b>買い目の成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
-    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div><details class="card"><summary><b>AIが買わずに記録している目</b><span class="s">　展開を比べて買う・急落・線ごとの作戦</span></summary>${tkb}${kyu}${saku}</details>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div><details class="card"><summary><b>AIの目の成績</b><span class="s">　展開予想・急落・線ごとの作戦など</span></summary>${zen}${tkb}${kyu}${saku}</details>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
 }
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};

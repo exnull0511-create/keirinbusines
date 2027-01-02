@@ -59,7 +59,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ai import kyu, sakusen, tenkai_buy
+from ai import kyu, sakusen, tenkai_all, tenkai_buy
 
 BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
 SHARE_MIN = 0.35
@@ -476,6 +476,10 @@ def main(argv=None):
                     rows.append(x)
             except Exception as e:
                 print(f"! 展開を比べる買い方の判定に失敗 {f.name} {e}", flush=True)
+        try:
+            rows += tenkai_all.rows(a.data, d, races)   # 締切前に予想アシストへ出した目に、結果を付ける
+        except Exception as e:
+            print(f"! 全部つないだ展開予想の集計に失敗 {d} {e}", flush=True)
         if any(r["date"] == d for r in races.values()):
             done.append(d)
         if rows:
@@ -485,7 +489,7 @@ def main(argv=None):
             "from": allrows[0]["date"] if allrows else None, "to": allrows[-1]["date"] if allrows else None,
             "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
             "kyu": kyu.summary(allrows, done) if types else None, "saku": sakusen.summary(allrows) if saku else None,
-            "tkb": tenkai_buy.summary(allrows, done) if tkb else None, "rules": summarize(allrows)}
+            "tkb": tenkai_buy.summary(allrows, done) if tkb else None, "zen": tenkai_all.summary(allrows, done), "rules": summarize(allrows)}
     (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
     for nm, s in summ["rules"].items():
         print(f"{nm:18} {s['races']:4d}件 的中{s['hit']:3d}（見込み{s['exp']}）"
@@ -495,6 +499,8 @@ def main(argv=None):
             s = summ["kyu"][nm][k]
             print(f"急落×来やすい展開 {t} {k} {s['races']}レース {s['pts']}点 当たり{s['hits']}（見込み{s['exp']}） 均等払戻 回収{s['even']}%（{s['lo']}〜{s['hi']}）", flush=True)
 
+    z = summ["zen"]["b3"]
+    print(f"全部つないだ展開予想 {tenkai_all.START}から {summ['zen']['seen']}レース中{z['races']}レース {z['pts']}点 当たり{z['hits']}（見込み{z['exp']}） {z['spend']}円→{z['back']}円 回収{z['roi']}%", flush=True)
     if tkb:
         k = summ["tkb"]["real"]
         s = k["b3"]

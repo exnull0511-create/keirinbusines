@@ -37,6 +37,10 @@ LINE の通知（急落×来やすい展開。条件は ai/kyu.py）
   送る範囲は環境変数 KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。LINE の設定が無ければ判定を残すだけ。
   判定は LINE に送らない級の分も DIR/paper_stack/line/YYYY-MM-DD.jsonl に書き、すぐ data ブランチへ送る（予想アシストが30秒ごとに読んで、締切前に出す）。送信は裏で行い、失敗してもオッズの記録は止めない。
 
+全部つないだ展開予想（50〜300倍。計算は ai/tenkai_all.py。予想アシストに出すだけで、LINE には送らない）
+  急落と同じ締切4.1〜2.5分前の最初の記録で7車のレースを判定し、DIR/paper_stack/yosou/YYYY-MM-DD.jsonl に1レース1行で残す（見送りは "t" が空）。
+  買う目があればすぐ data ブランチへ送る。選手の力は裏で用意し（起動時と、前日分の結果が届いたとき）、用意できるまでは判定しない。
+
 状態の保存: DIR/health/watch_status.json（今どのレースを見ているか、取得件数など。ダッシュボード用）
 時間切れ（GitHubの1回の上限。ジョブ開始からの分数で数える）・夜の待機の終わりには /tmp/odds_watch_continue を作り、
 ワークフローが次の回を起動する。
@@ -469,6 +473,75 @@ def notify_kyu(data, d, rid, x, r, f, mins):
         print("  ! 急落の判定に失敗", rid, type(e).__name__, e, flush=True)
 
 
+_ZEN = {"live": None, "busy": False, "at": 0.0, "done": []}   # live＝全部つないだ展開予想の計算（ai/tenkai_all.py の Live）
+
+
+def ready_zen(data, d):
+    """全部つないだ展開予想の用意（選手の力を前日まで進める）。数十秒かかるので裏で行う。前日分の結果が後から届いたら作り直す"""
+    if _ZEN["busy"] or time.time() - _ZEN["at"] < 600:
+        return
+    _ZEN["at"] = time.time()
+    try:
+        from ai import tenkai_buy
+        L = _ZEN["live"]
+        last = max((Path(f).name[:10] for f in tenkai_buy.race_files(data, (d - timedelta(days=9)).isoformat()) if Path(f).name[:10] < d.isoformat()), default="")
+        if L and L.upto >= last:
+            return
+    except Exception as e:
+        print("  ! 展開予想の用意の確認に失敗", type(e).__name__, e, flush=True)
+        return
+
+    def _make():
+        try:
+            from ai import tenkai_all
+            t = time.time()
+            _ZEN["live"] = tenkai_all.Live(data, d.isoformat())
+            print(now_jst().strftime("%H:%M"), "展開予想の用意ができた", _ZEN["live"].upto, "までの結果", f"{time.time() - t:.0f}秒", flush=True)
+        except Exception as e:
+            print("  ! 展開予想の用意に失敗（10分後にやり直す）", type(e).__name__, e, flush=True)
+        finally:
+            _ZEN["busy"] = False
+    import threading
+    _ZEN["busy"] = True
+    threading.Thread(target=_make, daemon=True).start()
+
+
+def judge_zen(data, d, rid, x, r, v, mins):
+    """全部つないだ展開予想で、50〜300倍の買う目を判定する。1レース1回だけ。何が起きてもオッズの記録は止めない"""
+    if x.get("zen") or not LINE_TO <= mins < LINE_FROM or not _ZEN["live"]:
+        return
+    x["zen"] = True
+    try:
+        from ai import kyu
+        log = data / "paper_stack" / "yosou" / f"{d.isoformat()}.jsonl"
+        if len(r.get("entries") or []) != 7 or kyu.is_girls(r) or (log.exists() and f'"race_id": "{rid}"' in log.read_text(encoding="utf-8")):
+            return   # 7車以外、または引き継ぐ前の回がもう判定している
+        g = _ZEN["live"].judge(r, v)
+        _ZEN["done"].append({"race_id": rid, "label": x["label"], "date": d.isoformat(), "venue": r.get("venue"), "race_no": r.get("race_no"), "cls": kyu.cls_of(r),
+                             "at": now_jst().isoformat(timespec="seconds"), "min": round(mins, 2), **(g or {"t": []})})
+        if g:
+            print(now_jst().strftime("%H:%M"), "展開予想", x["label"], [(t[0], t[1], t[4]) for t in g["t"] if t[4]], flush=True)
+    except Exception as e:
+        print("  ! 展開予想の判定に失敗", rid, type(e).__name__, e, flush=True)
+
+
+def write_zen(data, d):
+    """判定した展開予想をファイルに残す。買う目があれば True（すぐ data ブランチへ送る）"""
+    new = False
+    try:
+        if _ZEN["done"]:
+            log = data / "paper_stack" / "yosou" / f"{d.isoformat()}.jsonl"
+            log.parent.mkdir(parents=True, exist_ok=True)
+            with open(log, "a", encoding="utf-8") as f:
+                while _ZEN["done"]:
+                    rec = _ZEN["done"].pop(0)
+                    f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+                    new = new or bool(rec["t"])
+    except Exception as e:
+        print("  ! 展開予想の保存に失敗", e, flush=True)
+    return new
+
+
 def write_kyu(data, d, wait=0):
     """判定した目をファイルに残す。data への書き込みは本体だけで行う（裏で書くと、data ブランチへの保存とぶつかるため）。wait＝送信中の分を最大何秒待つか。
     新しく書いたら True（予想アシストに締切前に出すため、3分おきの保存を待たずにすぐ data ブランチへ送る）"""
@@ -614,6 +687,7 @@ def main(argv=None):
         if all(x["done"] and not res_pending(x) for x in todo.values()):
             break
         el = job_minutes()
+        ready_zen(a.data, d)
         # 予想アシスト用データが前日分の結果より前に作られていたら、届いた後に作り直す（10分ごとに確認）
         if asst["run"] and not asst["busy"] and time.time() - asst["at"] >= 600:
             asst["at"] = time.time()
@@ -707,6 +781,7 @@ def main(argv=None):
                         if mins >= 2.5:
                             x["ref"] = t["v"]   # 締切3分前ごろのオッズ（直前の動きの基準）
                         notify_kyu(a.data, d, rid, x, R[rid], folder / f"{rid}.jsonl.gz", mins)
+                        judge_zen(a.data, d, rid, x, R[rid], t["v"], mins)
                         # 締切3分前〜締切: 推奨の判定（ペーパートレード）
                         # 混戦の買い方H/IはAIを使わないので、AIの採点を待たずに判定する
                         if 0 < mins <= FAST:
@@ -761,6 +836,7 @@ def main(argv=None):
             subprocess.run("gh workflow run health.yml --ref main", shell=True)
             last_health = time.time()
         new = write_kyu(a.data, d)
+        new = write_zen(a.data, d) or new
         if not a.no_push and (new or (time.time() - last_push) / 60 >= a.push_every):
             write_moves(a.data, todo)
             write_results(a.data, d, todo)
@@ -769,6 +845,7 @@ def main(argv=None):
         nxt = min([x["next"] for x in todo.values() if not x["done"]] + [res_due(x) for x in todo.values() if res_pending(x)], default=now_jst())
         time.sleep(min(max((nxt - now_jst()).total_seconds(), 2), 60))
     write_kyu(a.data, d, wait=16)
+    write_zen(a.data, d)
     write_moves(a.data, todo)
     write_results(a.data, d, todo)   # 最後の保存（ワークフローの最後の push で data ブランチへ）
     finished = all(x["done"] for x in todo.values()) and not handed
