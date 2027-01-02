@@ -1,0 +1,114 @@
+[
+ {
+  "tag": "url0",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202601176306",
+  "status": 200,
+  "file": "000_url0.html",
+  "bytes": 238002,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url1",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202409048706",
+  "status": 200,
+  "file": "001_url1.html",
+  "bytes": 242580,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 9,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url2",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202408191111",
+  "status": 200,
+  "file": "002_url2.html",
+  "bytes": 243396,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 8,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url3",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202607258103",
+  "status": 200,
+  "file": "003_url3.html",
+  "bytes": 243458,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url4",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202510171304",
+  "status": 200,
+  "file": "004_url4.html",
+  "bytes": 240969,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url5",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202409074702",
+  "status": 200,
+  "file": "005_url5.html",
+  "bytes": 241170,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url6",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202608102204",
+  "status": 200,
+  "file": "006_url6.html",
+  "bytes": 242371,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ },
+ {
+  "tag": "url7",
+  "url": "https://keirin.netkeiba.com/race/entry/?race_id=202406268604",
+  "status": 200,
+  "file": "007_url7.html",
+  "bytes": 237954,
+  "words": {
+   "並び予想": 6,
+   "並び": 9,
+   "コメント": 9,
+   "ライン": 7,
+   "comment": 18
+  }
+ }
+]
