@@ -61,7 +61,7 @@
 | `supabase/functions/note-results/index.ts` | 公開成績の窓口（結果待ちに当たり外れを付けてから、公開してよい分だけ返す）。記録は Supabase の `keirin.bets`（`note_at`・`note_url`） |
 | `docs/assist.html` | 予想アシスト。レース画面で開いたまま出すのは「まとめ」（`matomeHtml`）と「並び」だけ。ほかは題名だけの欄にたたむ（`foldsHtml`）。**新しい分析は、上に欄を足さずに、たたんだ欄の中に入れる**。「自分の読みを記録」で選んだ逃げる線と決まり方は Supabase の `keirin.yomi` に残し、「自分の記録」タブの「読みの成績」で画面の一番手と比べる（本番＝締切前、練習＝過去の日で結果を見る前） |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
-| `docs/tenkai_method.md` | 展開予想のやり方（S級）：初手→主導権の本命→位置→分かれ道→市場からずらしてよい量（2年分で確かめた数字だけ） |
+| `docs/tenkai_method.md` | 展開予想のやり方：逃げる線 → 仕掛けの順番 → 残り脚を引いた力比べ → 最終バックの隊列 → 直線 → 売れ方と比べる（3年分の公式記録とS級の映像で確かめた数字だけ） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
 
 ### ワークフロー（`.github/workflows/`）
