@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>ハズレをかわす練習帳</title>
+<!-- 展開予想（ai/tenkai_all.py）のバックテストで買ったレースを全部並べ、結果を隠したまま「買う・見送る」を試すページ。
+     データは data ブランチの renshu/（index.json と 月ごとの YYYY-MM.json。作り方は blind/2027-01-02_tenkai/rens.py）。
+     1行 = {i: race_id, d: 日付, s: Kドリームスの場名, v: 場, n: R, y: 種別, L: 並び, l: 逃げると見た線, p/m: うち・市場の逃げる見込み, w: [[1着の車番, 見込み]], t: [[目, 確定オッズ, 金額]], r: [[当たり目, 倍]], b: 実際に逃げた車番}
+     選んだ結果はこの端末の中だけに保存する（localStorage の renshu。{race_id: [1=買う/0=見送る, 掛け金, 買っていれば戻った額, 逃げの読みが合ったか]}） -->
+<style>
+:root{--bg:#f6f5f1;--card:#fff;--ink:#1d1d1b;--sub:#6b6a66;--line:#e4e2dc;--acc:#2f6f4f;--warn:#b5562c}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#21211f;--ink:#ecebe6;--sub:#a09e98;--line:#363532;--acc:#7cc39b;--warn:#e88e63}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 -apple-system,BlinkMacSystemFont,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+main{max-width:640px;margin:0 auto;padding:14px 12px 60px}
+h1{font-size:19px;margin:0 0 4px}a{color:var(--acc)}.s{color:var(--sub);font-size:12.5px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.tb{width:100%;border-collapse:collapse;font-size:14px;margin-top:4px}.tb td,.tb th{padding:5px 2px;text-align:right;border-top:1px solid var(--line);font-weight:400}.tb tr:first-child th{border:0;color:var(--sub);font-size:12.5px}.tb td:first-child,.tb th:first-child{text-align:left}.tb b{font-weight:700}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;position:sticky;top:0;background:var(--bg);padding:8px 0;z-index:2}
+select{font-size:16px;padding:7px 8px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);min-width:0}
+.bar label{font-size:13px;display:flex;gap:5px;align-items:center}
+.h{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.h b{font-size:16px}
+.tag{border:1px solid var(--warn);color:var(--warn);border-radius:6px;padding:0 6px;font-size:12px;font-weight:700;white-space:nowrap}
+.rd{margin-top:4px}.tk{display:grid;align-items:baseline;grid-template-columns:auto auto 1fr;gap:2px 14px;margin:6px 0}.tk b{font-size:16px}.tk span:nth-child(3n+2){text-align:right;font-weight:700}
+.bt{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+button{font:inherit;font-weight:700;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer}
+.bt button:first-child{background:var(--acc);border-color:var(--acc);color:var(--card)}
+.lk{display:flex;gap:16px;flex-wrap:wrap;margin-top:6px}.lk a{padding:4px 0}
+.re{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}.ok{color:var(--acc);font-weight:700}.ng{color:var(--warn);font-weight:700}
+.more{width:100%;margin-top:8px}.rs{font-size:12.5px;font-weight:400;padding:5px 10px;color:var(--sub)}
+</style>
+</head>
+<body><main>
+<h1>ハズレをかわす練習帳</h1>
+<p class="s" style="margin:0" id="lead">読み込み中…</p>
+<div class="card" id="sum"></div>
+<div class="bar"><select id="mo" aria-label="月"></select><select id="cl" aria-label="級"><option value="">全部の級</option><option value="S">S級</option><option value="A">A級</option><option value="C">チャレンジ</option></select><label><input type="checkbox" id="yet"> まだの分だけ</label></div>
+<div id="list"></div>
+</main>
+<script>
+const RAW = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/renshu/", ASSIST_FROM = "2026-09-01";   // この日から後は、予想アシストの過去の日の画面がある
+const $ = id => document.getElementById(id), esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const yen = v => Math.round(v).toLocaleString() + "円", pc = x => Math.round(x * 100) + "%", od = o => o >= 100 ? Math.round(o) : o;
+let P = {}, L = [], SHOW = 30, IDX = null;
+try { P = JSON.parse(localStorage.getItem("renshu") || "{}") || {}; } catch (e) { P = {}; }
+const keep = () => { try { localStorage.setItem("renshu", JSON.stringify(P)); } catch (e) {} };
+const cls = x => x.y.includes("チャレンジ") ? "C" : x.y.includes("S級") ? "S" : "A";
+const spend = x => x.t.reduce((a, t) => a + t[2], 0), back = x => x.t.reduce((a, t) => a + t[2] * ((x.r.find(r => r[0] === t[0]) || [0, 0])[1]), 0);
+const lineOf = (x, c) => { const l = x.L.find(l => l.includes(c)) || [c]; return l.length > 1 ? l.join("-") + "の線" : `単騎の${c}番`; };
+function sum() {
+  const v = Object.values(P), g = [v.filter(x => x[0]), v.filter(x => !x[0]), v];
+  const S = g.map(a => ({n: a.length, hit: a.filter(x => x[2] > 0).length, sp: a.reduce((q, x) => q + x[1], 0), bk: a.reduce((q, x) => q + x[2], 0), ok: a.length ? a.filter(x => x[3]).length / a.length : null}));
+  if (!v.length) { $("sum").innerHTML = '<b>まだ選んでいません</b><div class="s">下のレースで「買う」か「見送る」を押すと結果が出て、ここに成績がたまります。</div>'; return; }
+  const row = (t, s) => `<tr><td>${t}</td><td>${s.n}</td><td>${s.hit}</td><td>${s.ok == null ? "－" : pc(s.ok)}</td><td>${s.sp ? pc(s.bk / s.sp) : "－"}</td></tr>`;
+  let j = "逃げの読みが合った割合が「買う」の方で高ければ、見極めが効いています。50レースずつたまると、偶然かどうかの目安を出します。";
+  if (S[0].n >= 50 && S[1].n >= 50) {
+    const d = 100 * (S[0].ok - S[1].ok), w = 196 * Math.sqrt(S[0].ok * (1 - S[0].ok) / S[0].n + S[1].ok * (1 - S[1].ok) / S[1].n);
+    j = `逃げの読みが合った割合の差は${d >= 0 ? "+" : ""}${d.toFixed(0)}ポイント（偶然の幅 ±${w.toFixed(0)}）。` + (d > w ? "偶然とは言いにくい差で、見極めが効いていそうです。" : d < -w ? "見送った方がよく合っています。選び方が逆になっています。" : "まだ偶然の範囲です。");
+  }
+  $("sum").innerHTML = `<b>自分の成績</b><table class="tb"><tr><th></th><th>レース</th><th>当たり</th><th>逃げの読み</th><th>回収</th></tr>${row("<b>買う</b>", S[0])}${row("見送る", S[1])}${row("全部買った場合", S[2])}</table>
+    <div class="s" style="margin-top:6px">見送って浮いたお金 ${yen(S[1].sp)}・逃した払戻 ${yen(S[1].bk)}<br>${j}</div><button type="button" class="rs" onclick="if(confirm('自分の成績を全部消して、最初からやり直しますか？')){P={};keep();draw()}">最初からやり直す</button>`;
+}
+function result(x) {
+  const q = P[x.i]; if (!q) return "";
+  const win = x.r.map(r => `${esc(r[0])}（${od(r[1])}倍）`).join("、"), hit = q[2] > 0;
+  const v = q[0] ? (hit ? `<span class="ok">買って当たり　${yen(q[1])} → ${yen(q[2])}</span>` : `<span class="ng">買ってハズレ　−${yen(q[1])}</span>`) : (hit ? `<span class="ng">当たりを見送った　${yen(q[2])}</span>` : `<span class="ok">かわした　${yen(q[1])}浮いた</span>`);
+  return `<div class="re">${v}<div>結果 <b>${win}</b></div><div class="s">逃げたのは${esc(lineOf(x, x.b))}（AIの読みは${q[3] ? "合っていた" : "違った"}）</div></div>`;
+}
+function card(x) {
+  const w = "日月火水木金土"[new Date(x.d + "T00:00:00Z").getUTCDay()], id = x.d.replace(/-/g, "") + x.i.slice(0, 2) + String(x.n).padStart(2, "0");
+  return `<div class="card" id="r${x.i}"><div class="h"><span>${+x.d.slice(0, 4)}/${+x.d.slice(5, 7)}/${+x.d.slice(8)}（${w}）</span><b>${esc(x.v)}${x.n}R</b><span class="s">${esc(x.y)}</span></div>
+    <div class="lk"><a href="https://keirin.netkeiba.com/race/entry/?race_id=${id}" target="_blank" rel="noopener">出走表 ›</a>${x.d >= ASSIST_FROM ? `<a href="assist.html?d=${x.d}&r=${x.i}" target="_blank" rel="noopener">予想アシスト ›</a>` : ""}</div>
+    <div class="s">並び　${x.L.map(l => l.join("-")).join("　")}</div>
+    <div class="rd"><b>${esc(lineOf(x, x.l[0]))}が逃げる</b> <span class="s">うち${pc(x.p)}・市場${pc(x.m)}</span> ${x.p >= 0.75 ? '<span class="tag">逃げが固い</span>' : ""}<div class="s">そのとき1着は ${x.w.map(([c, p]) => `${c}番 ${pc(p)}`).join("、")}</div></div>
+    <div class="tk">${x.t.map(([k, o, y]) => `<b>${esc(k)}</b><span>${od(o)}倍</span><span class="s">${y}円</span>`).join("")}</div>
+    ${P[x.i] ? result(x) : `<div class="bt"><button type="button" onclick="pick('${x.i}',1)">買う</button><button type="button" onclick="pick('${x.i}',0)">見送る</button></div>`}</div>`;
+}
+function pick(i, a) {
+  const x = L.find(y => y.i === i); if (!x || P[i]) return;
+  P[i] = [a, spend(x), Math.round(back(x)), x.l.includes(x.b) ? 1 : 0]; keep();
+  $("r" + i).outerHTML = card(x); sum();   // 並びは動かさず、押したレースだけ書き換える
+}
+function draw() {
+  sum();
+  const c = $("cl").value, v = L.filter(x => (!c || cls(x) === c) && !($("yet").checked && P[x.i]));
+  $("list").innerHTML = (v.length ? v.slice(0, SHOW).map(card).join("") : '<p class="s">この条件のレースはありません。</p>') + (v.length > SHOW ? `<button type="button" class="more" onclick="SHOW+=30;draw()">次の30レース（残り${v.length - SHOW}）</button>` : "");
+}
+async function load() {
+  const m = $("mo").value; SHOW = 30; $("list").innerHTML = '<p class="s">読み込み中…</p>';
+  try { const r = await fetch(RAW + m + ".json"); if (!r.ok) throw Error("状態" + r.status); const j = await r.json(); if (m !== $("mo").value) return; L = j; draw(); }
+  catch (e) { $("list").innerHTML = `<p class="s">読み込めませんでした（${esc(e.message)}）。<button type="button" class="rs" onclick="load()">もう一度</button></p>`; }
+  try { localStorage.setItem("renshuMonth", m); } catch (e) {}
+}
+(async () => {
+  sum();
+  try { const r = await fetch(RAW + "index.json"); if (!r.ok) throw Error("状態" + r.status); IDX = await r.json(); } catch (e) { $("lead").textContent = `読み込めませんでした（${e.message}）。画面を開き直してください。`; return; }
+  $("lead").innerHTML = `過去3年のバックテストで買った${IDX.races.toLocaleString()}レース。結果は「買う」か「見送る」を押すまで出ません。全部買うと、当たりは${Math.round(IDX.races / IDX.hit)}レースに1回、逃げの読みは${pc(IDX.run)}、回収は${Math.round(IDX.roi)}%です（確定オッズで計算。良く出やすい数字）。予想アシストのリンクは2026年9月から。アシストの逃げる見込みは別の計算なので、ここの数字と違うことがあります。`;
+  const ms = IDX.months.slice().reverse(), old = localStorage.getItem("renshuMonth");
+  $("mo").innerHTML = ms.map(([m, n]) => `<option value="${m}">${+m.slice(0, 4)}年${+m.slice(5)}月（${n}）</option>`).join("");
+  if (ms.some(x => x[0] === old)) $("mo").value = old;
+  $("mo").onchange = load; $("cl").onchange = $("yet").onchange = () => { SHOW = 30; draw(); };
+  load();
+})();
+</script>
+</body></html>

@@ -491,11 +491,11 @@ function draw() {
 const RAW = "https://raw.githubusercontent.com/exnull0511-create/keirinbusines/data/";
 const TODAY = new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
 // ?d=YYYY-MM-DD で過去の日を見る（ai/past.py がその日より前のデータだけで作った出走表・予想アシスト用データ・結果）
-const QD = new URLSearchParams(location.search).get("d") || "";
+const QD = new URLSearchParams(location.search).get("d") || "", QR = new URLSearchParams(location.search).get("r") || "";   // r＝レースの番号（練習帳 renshu.html から、そのレースを結果を隠して開く）
 const dt = /^\d{4}-\d{2}-\d{2}$/.test(QD) && QD < TODAY ? QD : TODAY;
 const PAST = dt < TODAY;
 // 過去の日は、結果を隠して予想の練習ができる（隠す設定はこの端末に保存）。RESALL＝全部の結果、RES＝今見せている結果
-let HIDE = PAST && localStorage.getItem("hideRes") !== "0", REV = new Set(), RESALL = {};
+let HIDE = PAST && (!!QR || localStorage.getItem("hideRes") !== "0"), REV = new Set(), RESALL = {};
 function setRes(j) { RESALL = j || {}; RES = HIDE ? Object.fromEntries(Object.entries(RESALL).filter(([k]) => REV.has(k))) : RESALL; ySettle(); }
 function reveal(rid) { REV.add(rid); setRes(RESALL); drawToday(); }
 function toggleHide() { HIDE = !HIDE; localStorage.setItem("hideRes", HIDE ? "1" : "0"); REV = new Set(); setRes(RESALL); drawToday(); }
@@ -850,7 +850,7 @@ async function zenCard() {
   return box(`<div class="big">${x.roi == null ? "－" : x.roi + "%"}${x.lo != null ? `<small class="s">（偶然の幅 ${x.lo}〜${x.hi}%）</small>` : ""}</div>
     <div class="s">1/3から${Z.days}日　${Z.seen}レース中 ${x.races}レースを買い、${Z.seen - x.races}レースを見送り<br>${x.pts}点で当たり${x.hits}（市場の見込みは${x.exp}）　${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}${Z.firm && Z.firm.races ? `<br>うち「逃げが固い」　${Z.firm.races}レース・${Z.firm.pts}点で当たり${Z.firm.hits}　回収${Z.firm.roi}%` : ""}</div>
     ${Z.list.length ? `<details><summary>当たった目（新しい${Z.list.length}本）</summary><div class="s">${Z.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}
-    <p class="note">過去3年では約107%（条件を選ぶのに使った期間なので良く出やすい）、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。</p>`);
+    <p class="note">過去3年では約107%（条件を選ぶのに使った期間なので良く出やすい）、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。　<a href="renshu.html">過去のレースでハズレをかわす練習をする →</a></p>`);
 }
 async function kyuCard() {
   const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
@@ -2205,6 +2205,8 @@ async function loadToday() {
     if (!res.ok) throw 0;
     const txt = await new Response(res.body.pipeThrough(new DecompressionStream("gzip"))).text();
     T = JSON.parse(txt);
+    const q = QR && T.races.find(r => r.race_id === QR);
+    if (q) SEL = {venue: q.venue, race: q.race_no};
     drawToday();
   } catch (e) {
     // 今日の出走表は、オッズ監視が朝に全レースを取得・採点してから保存する（8時過ぎ）。それまでは待って読み直す
