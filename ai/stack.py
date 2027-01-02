@@ -30,6 +30,7 @@
   - 別の記録（2027-01-01 から）：急落 × 来やすい展開 × 人気の2人以外（kind "kyu"）。条件・形式・保存先は ai/kyu.py の説明を参照。
       買う時点が締切1分前ごろと3分前ごろの2通りで、集計は summary.json の "kyu"（ほかの記録と回収の数え方が違うので "rules" には入れない）。
   - 別の記録（2027-01-02 から）：線ごとの作戦の目（kind "saku"）。条件・形式・保存先は ai/sakusen.py の説明を参照。集計は summary.json の "saku"。
+  - 別の記録（2027-01-03 から）：展開を比べて1つ選び、傷の数で掛け金を3段階にする買い方（kind "tkb"）。条件・形式・保存先は ai/tenkai_buy.py の説明を参照。集計は summary.json の "tkb"。
   オッズは監視が記録した締切2〜5分前の最後の時点（実際に買えるオッズ）。払戻は確定の結果。
   この条件は過去の確定オッズで一番良いものを選んだので、良く出すぎている可能性がある。だから今後の記録で確かめる。
 
@@ -47,7 +48,7 @@
        "share"（この折り返しの見込み）, "nob"（想定の線の先頭が主導権を取れなかったか）ほかは同じ形
      単騎の記録は "kind": "solo" で、"car", "kc"（勝ち切り力）, "p1"（締切前オッズでの1着の見込み）, "share"（＝p1）, "hit"（1着になったか）ほかは同じ形
   paper_stack/summary.json
-     {"updated_at", "from", "to", "kyu"（ai/kyu.py の説明を参照）, "saku"（ai/sakusen.py の説明を参照）, "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
+     {"updated_at", "from", "to", "kyu"（ai/kyu.py の説明を参照）, "saku"（ai/sakusen.py の説明を参照）, "tkb"（ai/tenkai_buy.py の説明を参照）, "rules": {組み合わせ名: {"races", "hit", "exp"（見込みの合計）, "ratio"（実際÷見込み）,
         "all": {"pts", "ret", "roi", "hits"}, "ana": {...}, "dutch": {"roi"}, "months": {YYYY-MM: {"races", "all_roi", "ana_roi"}}}}}
 """
 import argparse
@@ -58,7 +59,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from ai import kyu, sakusen
+from ai import kyu, sakusen, tenkai_buy
 
 BANK333 = {"前橋", "松戸", "伊東", "奈良", "小田原", "防府", "富山"}
 SHARE_MIN = 0.35
@@ -415,6 +416,7 @@ def main(argv=None):
     allrows = []
     types = kyu.load_types(a.data)
     saku = sakusen.load_table(a.data)
+    tkb = tenkai_buy.load(a.data)
     done = []   # 結果が出ている日
     for d in days:
         rows = []
@@ -422,6 +424,13 @@ def main(argv=None):
             power = json.loads((a.data / "assist" / f"{d}.json").read_text(encoding="utf-8")).get("power") or {}
         except (OSError, ValueError):
             power = {}
+        buy = tkb if d >= tenkai_buy.START else None
+        try:
+            if buy:
+                buy.day(d)   # 選手の癖を前日の結果まで進める
+        except Exception as e:
+            print(f"! 展開を比べる買い方：選手の癖を進められないので {d} からは記録しない {e}", flush=True)
+            tkb = buy = None
         for f in sorted((a.data / "odds_ts" / d).glob("*.jsonl.gz")):
             r = races.get(f.name[:-9])
             if not r:
@@ -461,6 +470,12 @@ def main(argv=None):
                     rows.append(x)
             except Exception as e:
                 print(f"! 作戦の目の判定に失敗 {f.name} {e}", flush=True)
+            try:
+                x = buy.row(r, f) if buy else None
+                if x:
+                    rows.append(x)
+            except Exception as e:
+                print(f"! 展開を比べる買い方の判定に失敗 {f.name} {e}", flush=True)
         if any(r["date"] == d for r in races.values()):
             done.append(d)
         if rows:
@@ -469,7 +484,8 @@ def main(argv=None):
     summ = {"updated_at": datetime.now(JST).isoformat(timespec="seconds"),
             "from": allrows[0]["date"] if allrows else None, "to": allrows[-1]["date"] if allrows else None,
             "note": "記録だけ（推奨ではない）。締切2〜5分前のオッズで判定、払戻は確定。条件は過去の確定オッズで選んだので良く出すぎている可能性あり",
-            "kyu": kyu.summary(allrows, done) if types else None, "saku": sakusen.summary(allrows) if saku else None, "rules": summarize(allrows)}
+            "kyu": kyu.summary(allrows, done) if types else None, "saku": sakusen.summary(allrows) if saku else None,
+            "tkb": tenkai_buy.summary(allrows, done) if tkb else None, "rules": summarize(allrows)}
     (outdir / "summary.json").write_text(json.dumps(summ, ensure_ascii=False, indent=1), encoding="utf-8")
     for nm, s in summ["rules"].items():
         print(f"{nm:18} {s['races']:4d}件 的中{s['hit']:3d}（見込み{s['exp']}）"
@@ -478,6 +494,11 @@ def main(argv=None):
         for k in ("b1", "b1_ctl", "b3"):
             s = summ["kyu"][nm][k]
             print(f"急落×来やすい展開 {t} {k} {s['races']}レース {s['pts']}点 当たり{s['hits']}（見込み{s['exp']}） 均等払戻 回収{s['even']}%（{s['lo']}〜{s['hi']}）", flush=True)
+
+    if tkb:
+        k = summ["tkb"]["real"]
+        s = k["b3"]
+        print(f"展開を比べる買い方 {tenkai_buy.START}から {k['seen']}レース中{s['races']}レース {s['pts']}点 当たり{s['hits']}（見込み{s['exp']}） {s['spend']}円→{s['back']}円 回収{s['roi']}%", flush=True)
 
 
 if __name__ == "__main__":

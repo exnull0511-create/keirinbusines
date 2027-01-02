@@ -801,6 +801,21 @@ async function sakuCard() {
     (P && P.races ? `<details><summary>それより前（${P.races}レース・参考）</summary>${tb(P)}<p class="note">選び方を作るのに使った日を含むので、良く出やすい。</p></details>` : "") +
     `<p class="note">「逃げた線の目だけ」は、逃げる線の読みが全部当たったときの成績。回収は、どの目が当たっても払戻が同じになる買い方。当たりが5本になるまで偶然の幅は出ません。</p>`);
 }
+// 展開を比べて1つ選び、傷の数で掛け金を3段階にする買い方の記録（ai/tenkai_buy.py。買わずに記録だけ・推奨ではない）
+async function tkbCard() {
+  const box = b => `<div class="card"><b>展開を比べて買う（3段階の掛け金）の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
+  let K;
+  try { K = (await paperSum()).tkb; } catch (e) { return box(`<p class="note">読み込めませんでした：${esc(e.message.slice(0, 60))}</p>`); }
+  const first = `<p class="note">最初の記録は 1/4 の朝に出ます</p>`;
+  const why = `<p class="note">7車で、逃げる線の見込みが市場より高い展開を1レースに1つだけ選び、50〜300倍の目を5点まで。足りなければ見送り。締切3分前のオッズで、条件は2027/1/2に固定。</p>`;
+  if (!K || !K.real) return box(why + (K === null ? `<p class="note">計算の表が読めないため、記録が止まっています</p>` : first));
+  const R = K.real, x = R.b3, yen = v => v.toLocaleString() + "円", row = (t, m) => `<tr><td>${t}</td><td>${m.pts}</td><td>${m.hits}（${m.exp}）</td><td>${m.roi == null ? "－" : m.roi + "%"}</td></tr>`;
+  return box(why + (R.seen ? `<div class="big">${x.roi == null ? "－" : x.roi + "%"}${x.lo != null ? `<small class="s">（偶然の幅 ${x.lo}〜${x.hi}%）</small>` : ""}</div>
+    <div class="s">1/3から${R.days}日　${R.seen}レース中 ${x.races}レースを買い、${R.seen - x.races}レースを見送り<br>${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}</div>
+    <table class="bt"><tr><th>傷の数と掛け金</th><th>点数</th><th>当たり（見込み）</th><th>回収</th></tr>${row("0個　300円", x.marks[0])}${row("1個　200円", x.marks[1])}${row("2個以上　買わない", x.marks[2])}</table>
+    ${R.list.length ? `<details><summary>当たった目（新しい${R.list.length}本）</summary><div class="s">${R.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}` : first) +
+    `<p class="note">傷＝①逃げた線の先頭が3着に残る目 ②200倍以上の目 ③先頭の得点が番手より0〜3点だけ上。過去3年では108%（偶然の幅95〜121%）でしたが、条件を選ぶのに使った期間なので良く出やすい数字です。当たりは約37レースに1回。半年たっても偶然の幅は上下30%ほど残るので、100%を超えるかどうかは1年以上見ないと分かりません。</p>`);
+}
 async function kyuCard() {
   const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
   let K;
@@ -822,7 +837,7 @@ async function loadMine() {
   el.innerHTML = '<p class="note">読み込み中…</p>';
   let bets;
   try { bets = await rpc("keirin_list_bets", {}); } catch (e) { el.innerHTML = `<p class="note">読み込みに失敗：${esc(e.message.slice(0, 100))}（合言葉が違う場合は <a href="#" onclick="localStorage.removeItem('kbtoken');loadMine();return false">入れ直す</a>）</p>`; return; }
-  const [kyu, saku] = await Promise.all([kyuCard(), sakuCard(), settle(bets), loadYomi().then(ySettleAll)]);
+  const [kyu, saku, tkb] = await Promise.all([kyuCard(), sakuCard(), tkbCard(), settle(bets), loadYomi().then(ySettleAll)]);
   const done = bets.filter(b => b.hit !== null), st = done.reduce((a, b) => a + b.total, 0), py = done.reduce((a, b) => a + (b.payout || 0), 0);
   const tags = {};
   for (const b of done) { const t = b.tag || "（なし）"; tags[t] = tags[t] || [0, 0, 0, 0]; tags[t][0]++; tags[t][1] += b.total; tags[t][2] += b.payout || 0; tags[t][3] += b.hit ? 1 : 0; }
@@ -834,7 +849,7 @@ async function loadMine() {
   el.innerHTML = `${yomiCard()}<div class="card"><b>買い目の成績（結果が出た分）</b><div class="big">${st ? Math.round(py / st * 100) : 0}%</div>
     <div class="s">${done.length}レース　投資${st.toLocaleString()}円　払戻${py.toLocaleString()}円　的中${done.filter(b => b.hit).length}回</div>
     <table class="bt"><tr><th>読みの種類</th><th>レース</th><th>的中</th><th>回収率</th></tr>${tagRows}</table>
-    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div><details class="card"><summary><b>AIが買わずに記録している目</b><span class="s">　急落・線ごとの作戦</span></summary>${kyu}${saku}</details>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
+    <p class="note">点数が少ないうちは回収率は偶然で大きくぶれます。　<a href="note.html" target="_blank" rel="noopener">noteの公開成績を見る →</a></p></div><details class="card"><summary><b>AIが買わずに記録している目</b><span class="s">　展開を比べて買う・急落・線ごとの作戦</span></summary>${tkb}${kyu}${saku}</details>${list || '<p class="note">まだ記録がありません。レース画面の「買い目を採点・記録する」から記録できます。</p>'}`;
 }
 // 今日のレース：開催場の一覧 → 場を選ぶ → レース番号を選ぶ と、そのレースの選手をライン順に出す
 let SEL = {venue: null, race: null};
