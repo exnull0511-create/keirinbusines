@@ -1,0 +1,8 @@
+"""買い候補を1点1行に。python3 tab2.py 年 版"""
+import sys; S='/tmp/claude-0/s/765423192014/scratchpad/tr2/'; sys.path.insert(0,S+'tr')
+import numpy as np,rat; from eng import codes; from miss import bought
+y,nm=sys.argv[1:3]; z=dict(np.load(S+f'tr/n_{y}_{nm}.npz')); mj=z['mj']; P=np.load(S+'tr/d7.npz')['PP']; pj,Q,pm,V=z['pj'],z['Q'],z['pm'],z['V']; N=len(pm); lab=(pj[...,None]*Q).argmax(1); ev=pm*V
+B,bi,bj,g,_=bought(z); ch=np.zeros((N,pm.shape[1]),bool); ch[bi]=g; i,t=np.nonzero(((V>=10)&(V<=300)&(ev>=1.0))|ch); j=lab[i,t]; a=np.arange(N)
+C=np.stack([codes(z,np.full(N,k),np.pad(pj,((0,0),(0,1))))[0] for k in range(4)],1); c=C[i,j]; p=P[t]; k=np.arange(len(i)); c1,c2,c3=(c[k,p[:,q]] for q in range(3)); X,H=z['X'],z['H']; meta=z['meta']; iv=np.where(V>0,1/np.maximum(V,1e-9),0); iv/=iv.sum(1,keepdims=True); w3=sum(np.stack([(iv*(P[:,q]==x)).sum(1) for x in range(7)],1) for q in range(3))
+B3={'前橋','小田原','伊東','富山','奈良','防府','松戸','伊東温泉'}; B5={'宇都宮','大宮','高知','熊本'}; bank=np.array([3 if v in B3 else 5 if v in B5 else 4 for v in meta[:,2]]); cl=np.searchsorted(['A','C','S'],meta[:,1]); fin=np.array([2 if (x.endswith('決勝') and '準' not in x) else 1 if '準決' in x or 'チ準' in x else 0 for x in meta[:,3]])
+np.savez(S+f'tr/tk2_{y}_{nm}.npz',r=i,t=t,ch=ch[i,t],ev=ev[i,t],pm=pm[i,t],mk=z['mk'][i,t],V=V[i,t],hit=z['win'][i]==t,j=j,c1=c1,c2=c2,c3=c3,pj=pj[i,j],rt=pj[i,j]/np.maximum(mj[i,j],.02),cl=cl[i],bank=bank[i],fin=fin[i],nl=(z['sz']>0).sum(1)[i],sz=z['sz'][i,j],nsin=(z['ro']==3).sum(1)[i],tac=X[i,j,0]+2*X[i,j,1]+3*X[i,j,2],sc=X[i,j,6],w3a=w3[i,p[:,0]],w3b=w3[i,p[:,1]],w3c=w3[i,p[:,2]],h1=H[i,p[:,0],0],h3b=H[i,p[:,1],1],h3c=H[i,p[:,2],1],date=meta[i,0],id=meta[i,4]); print(y,nm,len(i),ch.sum(),len(bi))
