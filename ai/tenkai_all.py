@@ -30,7 +30,7 @@
   paper_stack/yosou/YYYY-MM-DD.jsonl   監視が締切前に判定した分（1行1レース。締切前に書く。見送りは "t" が空か、全部0円）
      {"race_id", "label", "date", "venue", "race_no", "cls", "at"（判定した時刻）, "min"（締切何分前）, "s"（オッズの逆数の合計）, "line"（逃げると見た線）, "p"（うちの逃げる見込み）, "m"（市場の逃げる見込み）,
       "ev", "top": [[その線が逃げたときに1着になりやすい車番, 見込み], ...3人], "t": [[目, オッズ, うちの見込み, [傷の番号], 金額の目安], ...]}
-  paper_stack/summary.json の "zen"   出した目の成績 {"start", "days", "seen"（判定したレース数）, "b3"（形は ai/tenkai_buy.py と同じ）, "list"（新しい当たり10本）}。集計は ai/stack.py から毎朝
+  paper_stack/summary.json の "zen"   出した目の成績 {"start", "days", "seen"（判定したレース数）, "b3"（形は ai/tenkai_buy.py と同じ）, "firm"（「逃げが固い」の分だけ）, "list"（新しい当たり10本）}。集計は ai/stack.py から毎朝
 """
 import argparse
 import collections
@@ -46,6 +46,7 @@ import numpy as np
 from ai import tenkai_buy as tb
 
 TOP = 200                 # この倍率以上の目は買わない
+FIRM = 0.75               # うちの逃げる見込みがこれ以上なら、画面に「逃げが固い」の印を付ける（docs/assist.html の kqFirm と同じ）
 UNTIL = "2026-12-31"      # 重みを学んだ期間の終わり
 START = "2027-01-03"      # 成績を数え始める日（1/2 は夕方から出し始めたので数えない）
 P, N = tb.P, tb.N
@@ -435,7 +436,7 @@ def rows(data, d, races):
 def summary(allrows, days):
     R = sorted((x for x in allrows if x.get("kind") == "zen" and x["date"] >= START), key=lambda x: (x["date"], x["race_id"]))
     H = [{"date": x["date"], "venue": x["venue"], "race_no": x["race_no"], "k": t[0], "pay": x["pay"][t[0]], "yen": t[4]} for x in R for t in x["b3"].get("t") or [] if t[4] and t[0] in x["pay"]]
-    return {"start": START, "days": sum(d >= START for d in days), "seen": len(R), "b3": tb._stat(R, "b3"), "list": H[::-1][:10]}
+    return {"start": START, "days": sum(d >= START for d in days), "seen": len(R), "b3": tb._stat(R, "b3"), "firm": tb._stat([x for x in R if (x["b3"].get("p") or 0) >= FIRM], "b3"), "list": H[::-1][:10]}
 
 
 def try_day(data, d):

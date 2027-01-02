@@ -95,7 +95,7 @@ details.hitg{background:color-mix(in srgb,var(--gold) 14%,transparent);border-ra
 .lineinfo .me{font-weight:800;text-decoration:underline}.lt2{color:var(--warn)}
 .skh{flex-wrap:wrap;justify-content:space-between}.skh>span{white-space:nowrap}.skh>span:last-child{font-size:13px}.skt{margin-top:6px}.skr{display:flex;gap:8px;align-items:center;margin-top:4px;font-size:12.5px;line-height:1.45}.skr .fc{flex:0 0 62px}
 .kyq .kqi,.kyq .kqf{border-top:1px solid var(--line);padding:8px 0;margin-top:8px}.kyq .kqi{cursor:pointer}.kqh{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}.kyq.on{border:2px solid var(--warn)}.kqg{margin-left:auto;color:var(--acc);font-size:12px}.kyq details{margin-top:8px}
-.kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kqt{display:inline-block;border-radius:6px;padding:1px 7px;margin-right:6px;font-size:12px;border:1px solid var(--line)}.kqt.yosou{background:var(--acc);border-color:var(--acc);color:var(--card)}.kyq .kqr+div:not(.kqr){margin-top:6px}.kyq .nw{white-space:nowrap}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
+.kqr{display:flex;gap:10px;align-items:baseline;padding:3px 0}.kqr b{min-width:58px;font-size:16px}.kqr span:nth-child(2){min-width:64px;text-align:right;font-weight:700}.kqb{border-radius:10px;padding:8px 10px;margin:8px 0}.kqt{display:inline-block;border-radius:6px;padding:1px 7px;margin-right:6px;font-size:12px;border:1px solid var(--line)}.kqt.firm{border-color:var(--warn);color:var(--warn);font-weight:700;margin-right:0;white-space:nowrap}.kqt.yosou{background:var(--acc);border-color:var(--acc);color:var(--card)}.kyq .kqr+div:not(.kqr){margin-top:6px}.kyq .nw{white-space:nowrap}.kql{border:1px solid var(--warn);border-radius:10px;padding:8px 10px;margin:8px 0;font-size:13px;cursor:pointer}
 .hd{font-size:16px;margin:6px 2px}.warn{color:var(--warn);font-weight:700}.ok{color:var(--acc);font-weight:700}
 .vc{display:flex;align-items:center;gap:12px;cursor:pointer;padding:14px}.vl{width:88px;text-align:center}.vn{font-size:20px;font-weight:800}
 .vr{flex:1}.rn{font-size:24px;font-weight:800;line-height:1.1}.vx{font-size:26px;color:var(--sub)}
@@ -542,9 +542,10 @@ async function loadKyu() {
 const KQC = {S: "S級", A: "A級", C: "チャレンジ"}, kqo = o => o >= 100 ? Math.round(o) : o, kqp = p => Math.round(p * 100) + "%";
 const kqOpen = r => r.close_time && nowHM() <= r.close_time;
 const kqAll = () => KQ.map(x => [x, T.races.find(r => r.race_id === x.race_id)]).filter(([, r]) => r).sort((a, b) => a[1].close_time.localeCompare(b[1].close_time) || a[1].race_id.localeCompare(b[1].race_id));
+const kqFirm = x => x.kd === "yosou" && x.p >= 0.75 ? '<span class="kqt firm">逃げが固い</span>' : "";   // うちの逃げる見込みが75%以上（ai/tenkai_all.py の FIRM と同じ）
 const kqTag = x => `<span class="kqt ${x.kd}">${KQF[x.kd]}</span>`;
 const kqRows = x => x.kd === "yosou"
-  ? `<div>${kqTag(x)}<b>${esc(x.line.join("-"))}の${x.line.length > 1 ? "線" : "単騎"}が逃げる</b> <span class="s">うち${kqp(x.p)}・市場${kqp(x.m)}</span></div>
+  ? `<div>${kqTag(x)}<b>${esc(x.line.join("-"))}の${x.line.length > 1 ? "線" : "単騎"}が逃げる</b> <span class="s">うち${kqp(x.p)}・市場${kqp(x.m)}</span> ${kqFirm(x)}</div>
     <div class="s">そのとき1着は ${x.top.slice(0, 2).map(([c, p]) => `${c}番 ${kqp(p)}`).join("、")}</div>` +
     x.t.map(([k, o, , , y]) => `<div class="kqr"><b>${esc(k)}</b><span>${kqo(o)}倍</span><span class="s">${y}円</span></div>`).join("")
   : `<div>${kqTag(x)}<span class="s">${x.sent ? "LINEにも送信" : ""}</span></div>` +
@@ -558,6 +559,7 @@ function kqRes(x) {
 }
 // 出ている種類だけ説明を付ける
 const kqNote = L => (L.some(x => x.kd === "yosou") ? '<div class="s">展開予想＝市場が安く見ている逃げ方の50〜200倍。金額は目安。過去3年の確定オッズでは回収約107%（良く出やすい数字）、実際に買える締切3分前のオッズ41日分では90%（当たり31本）。勝てるとは確かめられていません。</div>' : "") +
+  (L.some(kqFirm) ? '<div class="s">逃げが固い＝うちの逃げる見込みが75%以上。過去3年125%・41日分136%（当たり11本）で、ほかより良かった目。見つけた条件なので良く出やすい数字です。</div>' : "") +
   (L.some(x => x.kd === "line") ? '<div class="s">急落＝10分前より2割以上下がった、過去に来やすかった展開の目。記録中で、勝てるとは確かめられていません。</div>' : "");
 // 開催場の一覧の上に出す分（同じレースは1つにまとめる）
 function kqHome() {
@@ -568,7 +570,7 @@ function kqHome() {
   return `<div class="card kyq${op.length ? " on" : ""}"><b>締切前の買い目</b><span class="s">　3連単</span>` +
     (rs.length ? rs.map(r => `<div class="kqi" onclick="go('${esc(r.venue)}', ${r.race_no})"><div class="kqh">${head(r)} <span class="s">${KQC[op.find(([, q]) => q === r)[0].cls] || ""}</span> ${untilText(r)}<span class="kqg">レースを見る ›</span></div>${op.filter(([, q]) => q === r).map(([x]) => kqRows(x)).join("")}</div>`).join("") + kqNote(op.map(([x]) => x))
       : KQERR ? '<div class="s">読み込めませんでした。30秒ごとに自動で読み直します。</div>' : '<div class="s">今は出ていません。条件に合うレースがあれば、締切3〜4分前にここに出ます。</div>') +
-    (fin.length ? `<details ${KQOPEN ? "open" : ""} ontoggle="KQOPEN=this.open"><summary>締切が過ぎた分　${sum}</summary>${sk ? `<div class="s">展開予想で見送ったのは${sk}レース</div>` : ""}${fin.map(([x, r]) => `<div class="kqf"><div class="kqh">${kqTag(x)}${head(r)} <span class="s">${esc(r.close_time)}</span></div><div class="s">${x.t.map(y => `<span class="nw">${esc(y[0])}（${kqo(y[1])}倍）</span>`).join("　")}</div><div class="s">${kqRes(x).t}</div></div>`).join("")}</details>` : "") + "</div>";
+    (fin.length ? `<details ${KQOPEN ? "open" : ""} ontoggle="KQOPEN=this.open"><summary>締切が過ぎた分　${sum}</summary>${sk ? `<div class="s">展開予想で見送ったのは${sk}レース</div>` : ""}${fin.map(([x, r]) => `<div class="kqf"><div class="kqh">${kqTag(x)}${head(r)} <span class="s">${esc(r.close_time)}</span> ${kqFirm(x)}</div><div class="s">${x.t.map(y => `<span class="nw">${esc(y[0])}（${kqo(y[1])}倍）</span>`).join("　")}</div><div class="s">${kqRes(x).t}</div></div>`).join("")}</details>` : "") + "</div>";
 }
 // レースの画面に出す分：このレースの目と、締切前のほかのレースへの案内
 function kqRace(r) {
@@ -846,7 +848,7 @@ async function zenCard() {
   if (!Z || !Z.seen) return box('<p class="note">最初の成績は 1/4 の朝に出ます（1/3 の分から数えます）</p>');
   const x = Z.b3, yen = v => v.toLocaleString() + "円";
   return box(`<div class="big">${x.roi == null ? "－" : x.roi + "%"}${x.lo != null ? `<small class="s">（偶然の幅 ${x.lo}〜${x.hi}%）</small>` : ""}</div>
-    <div class="s">1/3から${Z.days}日　${Z.seen}レース中 ${x.races}レースを買い、${Z.seen - x.races}レースを見送り<br>${x.pts}点で当たり${x.hits}（市場の見込みは${x.exp}）　${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}</div>
+    <div class="s">1/3から${Z.days}日　${Z.seen}レース中 ${x.races}レースを買い、${Z.seen - x.races}レースを見送り<br>${x.pts}点で当たり${x.hits}（市場の見込みは${x.exp}）　${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}${Z.firm && Z.firm.races ? `<br>うち「逃げが固い」　${Z.firm.races}レース・${Z.firm.pts}点で当たり${Z.firm.hits}　回収${Z.firm.roi}%` : ""}</div>
     ${Z.list.length ? `<details><summary>当たった目（新しい${Z.list.length}本）</summary><div class="s">${Z.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}
     <p class="note">過去3年では約107%（条件を選ぶのに使った期間なので良く出やすい）、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。</p>`);
 }
