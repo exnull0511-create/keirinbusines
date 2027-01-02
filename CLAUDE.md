@@ -51,7 +51,7 @@
 | `ai/kyu.py` | 急落×来やすい展開×人気の2人以外の記録（記録だけ・推奨ではない。条件は 2027-01-01 に固定、途中で変えない）。`ai/stack.py` から毎朝呼ばれる → `paper_stack/`（`kind: kyu`、`summary.json` の `kyu`）。画面は予想アシストの「自分の記録」タブ |
 | `ai/sakusen.py` | 線ごとの作戦：勝ち上がり条件（`advance_rule`）から何着まで上がれるかを読み、線ごとに先頭の作戦・番手の立場と、その線が逃げたときの10〜300倍の目を3点出す（記録だけ・推奨ではない。選び方は 2027-01-01 に固定、途中で変えない）。表は data の `models/sakusen.json`。画面（`docs/assist.html` の `sakuHtml`）と同じ計算なので、変えるときは両方直す。記録は `ai/stack.py` から毎朝 → `paper_stack/`（`kind: saku`、`summary.json` の `saku`） |
 | `ai/tenkai_buy.py` | 展開を比べて1つ選び、足りなければ見送る買い方の記録（7車、50〜300倍、1レース5点まで。外れやすい特徴＝「傷」の数で1点300円・200円・見送り。記録だけ・推奨ではない。条件と表は 2027-01-02 に固定、途中で変えない）。表は data の `models/tenkai_buy.json`（中身が変わると記録が止まる）。`ai/stack.py` から毎朝 → `paper_stack/`（`kind: tkb`、`summary.json` の `tkb`）。画面は予想アシストの「自分の記録」タブのたたんだ欄 |
-| `ai/tenkai_all.py` | 今ある情報を全部つないだ展開予想（力比べ・上がり・勝率・今節の走り・バンクを `ai/tenkai_buy.py` の計算に足したもの）。7車のレースで、監視が締切3〜4分前に50〜300倍の目を選び、予想アシストの「締切前の買い目」に出す（LINE には送らない。過去3年の回収は約101%で、勝てるとは確かめられていない）。重みは data の `models/tenkai_all.json`（作り直しは `python -m ai.tenkai_all train`、約2分）。成績は毎朝 `ai/stack.py` から → `summary.json` の `zen` |
+| `ai/tenkai_all.py` | 今ある情報を全部つないだ展開予想（力比べ・上がり・勝率・今節の走り・バンクを `ai/tenkai_buy.py` の計算に足したもの）。7車のレースで、監視が締切3〜4分前に50〜200倍の目を選び（200倍以上は見込みほど当たらないので 2027-01-02 に外した。記録には残す）、予想アシストの「締切前の買い目」に出す（LINE には送らない。過去3年の回収は約107%だが条件を選んだ期間なので良く出やすく、勝てるとは確かめられていない）。重みは data の `models/tenkai_all.json`（作り直しは `python -m ai.tenkai_all train`、約2分）。成績は毎朝 `ai/stack.py` から → `summary.json` の `zen` |
 | `ai/past.py` | 過去の日を予想アシストで見られるようにする：その日より前のデータだけで出走表・結果・予想アシスト用データを作る（オッズは締切2〜5分前の記録、無い日は確定オッズ）。画面は `assist.html?d=YYYY-MM-DD`、結果を隠して練習できる |
 | `ai/neba.py` | インネバ（内で粘る）・飛びつきを短評から Gemini に読ませて、誰が・誰に・本当に起きたかを記録し、選手ごとに数える → `neba/`（手動の neba ワークフロー） |
 | `ai/paper.py` | ペーパートレードの集計とオッズのずれ → `paper/summary.json` |
@@ -86,7 +86,7 @@
 |---|---|
 | `races/YYYY/YYYY-MM-DD.jsonl.gz` | 1行1レース（出走表、ライン、コメント、結果、払戻、確定オッズ、票数など）。2024-01〜 |
 | `odds_ts/YYYY-MM-DD/<race_id>.jsonl.gz` | 締切前オッズの時系列。1行1時点：`at`、`close`、`min_to_close`、`votes`、`n`、`v`（3連単、車番の順列順） |
-| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収。`kyu` は急落の記録（`ai/kyu.py`）、`kyu_types.json` はその固定した展開の一覧（消さない・変えない）、`line/YYYY-MM-DD.jsonl` は締切前に判定した全部の級の目（予想アシストに出る。`sent` が LINE に送れたか）。`yosou/YYYY-MM-DD.jsonl` は全部つないだ展開予想の判定（`ai/tenkai_all.py`。見送りは `t` が空） |
+| `paper_stack/YYYY-MM-DD.jsonl`, `paper_stack/summary.json` | 重ねた条件の記録（`ai/stack.py`）。`rules.<組み合わせ>.all / ana / dutch` が全目・穴目・均等払戻の回収。`kyu` は急落の記録（`ai/kyu.py`）、`kyu_types.json` はその固定した展開の一覧（消さない・変えない）、`line/YYYY-MM-DD.jsonl` は締切前に判定した全部の級の目（予想アシストに出る。`sent` が LINE に送れたか）。`yosou/YYYY-MM-DD.jsonl` は全部つないだ展開予想の判定（`ai/tenkai_all.py`。見送りは `t` が空か、全部0円） |
 | `paper/YYYY-MM-DD.jsonl`, `paper/summary.json` | 推奨の判定記録（`src=watch` が監視の判定）と集計（`rules.<買い方>.total / months / drift / hits`） |
 | `live/`, `models/latest.pkl`, `models/lead.json` | 当日の採点、学習済みモデル |
 | `health/` | `status.json`、`watch_status.json`、`dashboard.json`、`log.jsonl` |
