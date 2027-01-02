@@ -61,6 +61,7 @@
 | `docs/note.html` | noteの公開成績（買い手が見るページ。GitHubの名前やAIの数字は載せない）。予想アシストの「noteで売る」で登録した買い目を載せ、締切前に登録した分だけを成績に数える。買い目は締切後に公開 |
 | `supabase/functions/note-results/index.ts` | 公開成績の窓口（結果待ちに当たり外れを付けてから、公開してよい分だけ返す）。記録は Supabase の `keirin.bets`（`note_at`・`note_url`） |
 | `docs/assist.html` | 予想アシスト。レース画面で開いたまま出すのは「まとめ」（`matomeHtml`）と「並び」だけ。ほかは題名だけの欄にたたむ（`foldsHtml`）。**新しい分析は、上に欄を足さずに、たたんだ欄の中に入れる**。「自分の読みを記録」で選んだ逃げる線と決まり方は Supabase の `keirin.yomi` に残し、「自分の記録」タブの「読みの成績」で画面の一番手と比べる（本番＝締切前、練習＝過去の日で結果を見る前） |
+| `docs/renshu.html` | ハズレをかわす練習帳。過去3年の展開予想（`ai/tenkai_all.py` を学んでいない年で採点したもの、26,125レース）の買い目を、日付・出走表のリンク（netkeirin の出走表タブ。結果は出ない）付きで並べ、結果を隠して「買う・見送る」を試す。選んだ結果はその端末の中だけに残す |
 | `docs/index.html` | ダッシュボード「競輪AIオフィス」（GitHub Pages） |
 | `docs/tenkai_method.md` | 展開予想のやり方：逃げる線 → 仕掛けの順番 → 残り脚を引いた力比べ → 最終バックの隊列 → 直線 → 売れ方と比べる（3年分の公式記録とS級の映像で確かめた数字だけ） |
 | `kdreams_app.py` ほか直下の旧ファイル | 旧システム（Streamlit、S級のみ）。今は使っていない |
@@ -91,6 +92,7 @@
 | `live/`, `models/latest.pkl`, `models/lead.json` | 当日の採点、学習済みモデル |
 | `health/` | `status.json`、`watch_status.json`、`dashboard.json`、`log.jsonl` |
 | `flow/YYYY-MM-DD.json` | レースの流れ（映像分析したS級のレース。予想アシストの「レースの流れ」ボタンで読む） |
+| `renshu/` | 練習帳のデータ（`index.json` と月ごとの `YYYY-MM.json`。手で作ったもので、自動では増えない。作り方は `blind/2027-01-02_tenkai/rens.py`） |
 | `weather/`, `video/`, `state/` | 天気、映像分析の結果、収集の状態（キャッシュ） |
 
 - race_id は「場コード2桁＋開催初日YYYYMMDD＋何日目2桁＋レース番号4桁」。例 `5120261119020005` = 福井、11/19初日の開催の2日目（11/20）の5R。場コードの例：24 宇都宮、26 西武園、38 静岡、44 大垣、51 福井、74 高知、75 松山、81 小倉。
