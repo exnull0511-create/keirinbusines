@@ -1,9 +1,10 @@
-"""今ある情報を全部つないだ展開予想で、50〜300倍の目を選ぶ（締切3〜4分前に予想アシストへ出す。Shotaさんの依頼、2027-01-02 から）
+"""今ある情報を全部つないだ展開予想で、50〜200倍の目を選ぶ（締切3〜4分前に予想アシストへ出す。Shotaさんの依頼、2027-01-02 から）
 
 ねらい
   展開はライン同士の力比べ（Shotaさんの整理）。「どの線が逃げるか」と「その線が逃げたら誰が残り、差し、捲るか」を、
-  戦ったことのない相手とも比べられる力（相手の強さ込み）で見積もり、市場が安く見ている展開の50〜300倍の目を買う。
-  過去（7車・2024〜2026・確定オッズ・学んでいない年で採点）の回収は約103%（偶然の幅97〜110%）、締切3分前のオッズ41日では102%（70〜138%）。
+  戦ったことのない相手とも比べられる力（相手の強さ込み）で見積もり、市場が安く見ている展開の50〜200倍の目を買う。
+  過去（7車・2024〜2026・確定オッズ・学んでいない年で採点）の回収は約107%（偶然の幅99〜115%。200倍以上を外す線を同じ期間で決めたので良く出やすい。外す前は101%）。
+  締切3分前のオッズ41日では、外す前で102%（70〜138%）。
   **まだ勝てるとは確かめられていない**。根拠と数字は docs/tenkai_method.md の「今ある情報を全部つないだ予想」。
 
 計算
@@ -15,7 +16,9 @@
     上がりタイムの速さ、勝率、今節の前日までの走り、記者の評価と印、バンク（333・500）
 選び方（ai/tenkai_buy.py の choose と同じ）
   うちの逃げる見込みが市場の1.2倍以上の展開のうち、50〜300倍で見込み×オッズ1.05以上の目（5点まで）の平均が1.1以上のものを1つだけ。無ければ出さない。
-  金額の目安は「傷」の数で 0個＝300円、1個＝200円、2個以上＝買わない（画面に出さない）
+  金額の目安は「傷」の数で 0個＝300円、1個＝200円、2個以上＝買わない（0円。画面に出さない）
+  200倍以上の目は買わない（0円。2027-01-02 に Shotaさんと決めた。3年とも見込みほど当たらず回収72%）。選び方は変えず、選んだあとで外す。
+  外した目も "t" に残すので、外さなかった場合と比べられる。
 
 使い方
   python -m ai.tenkai_all train --data data     # 重みを作る（約5分）。学んでいない年での成績も出す
@@ -24,7 +27,7 @@
 
 保存先（data ブランチ）
   models/tenkai_all.json            {"until", "races", "w"（目の出やすさの重み 3着分×材料）, "run"（逃げる見込みの重み）, "state"（until までの選手の力と記録）}
-  paper_stack/yosou/YYYY-MM-DD.jsonl   監視が締切前に判定した分（1行1レース。締切前に書く。見送りは "t" が空）
+  paper_stack/yosou/YYYY-MM-DD.jsonl   監視が締切前に判定した分（1行1レース。締切前に書く。見送りは "t" が空か、全部0円）
      {"race_id", "label", "date", "venue", "race_no", "cls", "at"（判定した時刻）, "min"（締切何分前）, "s"（オッズの逆数の合計）, "line"（逃げると見た線）, "p"（うちの逃げる見込み）, "m"（市場の逃げる見込み）,
       "ev", "top": [[その線が逃げたときに1着になりやすい車番, 見込み], ...3人], "t": [[目, オッズ, うちの見込み, [傷の番号], 金額の目安], ...]}
   paper_stack/summary.json の "zen"   出した目の成績 {"start", "days", "seen"（判定したレース数）, "b3"（形は ai/tenkai_buy.py と同じ）, "list"（新しい当たり10本）}。集計は ai/stack.py から毎朝
@@ -42,12 +45,18 @@ import numpy as np
 
 from ai import tenkai_buy as tb
 
+TOP = 200                 # この倍率以上の目は買わない
 UNTIL = "2026-12-31"      # 重みを学んだ期間の終わり
 START = "2027-01-03"      # 成績を数え始める日（1/2 は夕方から出し始めたので数えない）
 P, N = tb.P, tb.N
 MARK = {"◎": 5, "○": 4, "×": 3, "▲": 3, "△": 2, "注": 1}
 BANK3 = {"前橋", "松戸", "千葉", "小田原", "伊東", "富山", "奈良", "防府"}
 BANK5 = {"宇都宮", "大宮", "高知"}
+
+
+def yen(marks, v):
+    """1点の金額の目安（傷の番号の一覧と、オッズから）"""
+    return tb.STAKE.get(len(marks), 0) if v < TOP else 0
 
 
 # ---- レースから、選手の記録に使う分を取り出す ----
@@ -349,12 +358,12 @@ def train(data, out):
         r = np.zeros(4)
         for i in range(len(h)):
             g = tb.choose(E, J2, i)
-            k = [(t, tb.STAKE.get(len(m), 0)) for t, _, m in g["t"]] if g else []
+            k = [(t, yen(m, E["V"][i, t])) for t, _, m in g["t"]] if g else []
             if any(v for _, v in k):
                 Z.append((sum(v for _, v in k), sum(v * E["V"][i, t] for t, v in k if t == h[i])))
                 r += [1, *Z[-1], Z[-1][1] > 0]
         tot += r
-        print(f"{y} 当て方（市場との差、千分率） 土台{1000 * (l[1] - l[0]).mean():+.1f} → 全部入り{1000 * (l[2] - l[0]).mean():+.1f}　50〜300倍 {int(r[0])}レース 当たり{int(r[3])} 回収{100 * r[2] / r[1]:.0f}%", flush=True)
+        print(f"{y} 当て方（市場との差、千分率） 土台{1000 * (l[1] - l[0]).mean():+.1f} → 全部入り{1000 * (l[2] - l[0]).mean():+.1f}　50〜200倍 {int(r[0])}レース 当たり{int(r[3])} 回収{100 * r[2] / r[1]:.0f}%", flush=True)
     Z = np.array(Z, float)
     b = np.array([Z[g.integers(0, len(Z), len(Z))].sum(0) for g in [np.random.default_rng(0)] for _ in range(1000)])
     lo, hi = np.quantile(100 * b[:, 1] / b[:, 0], [.025, .975])
@@ -395,9 +404,7 @@ class Live:
         g = tb.choose(D, J, 0)
         if not g:
             return None
-        t = [[tb.NAME[k], round(float(D["V"][0, k]), 1), round(q, 5), m, tb.STAKE.get(len(m), 0)] for k, q, m in g["t"]]
-        if not any(q[4] for q in t):
-            return None
+        t = [[tb.NAME[k], round(float(D["V"][0, k]), 1), round(q, 5), m, yen(m, D["V"][0, k])] for k, q, m in g["t"]]   # 全部0円なら見送り（記録には残す）
         w1 = np.bincount(P[:, 0], J[1][0, g["j"]], N)
         return {"s": round(float(sum(1 / q for q in v if q and q > 0)), 5), "line": D["lines"][0][g["j"]], "p": round(g["p"], 3), "m": round(g["m"], 3), "ev": round(g["ev"], 3),
                 "top": [[int(c) + 1, round(float(w1[c]), 3)] for c in np.argsort(-w1)[:3]], "t": t}
@@ -443,7 +450,7 @@ def try_day(data, d):
         buy = max((p for p in snapshots(f, N) if 2.5 <= p[0] < 4.1), key=lambda p: p[0], default=None)
         g = L.judge(r, buy[1]) if buy else None
         n += buy is not None
-        if g:
+        if g and any(t[4] for t in g["t"]):
             pay = {str(p.get("combo")).replace("=", "-"): p["payout"] / 100 for p in r.get("refund") or [] if p.get("bet") == "3連単" and p.get("payout")}
             c, b = sum(t[4] for t in g["t"]), sum(t[4] * pay.get(t[0], 0) for t in g["t"])
             spend, back, hit = spend + c, back + b, hit + (b > 0)

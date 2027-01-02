@@ -37,8 +37,8 @@ LINE の通知（急落×来やすい展開。条件は ai/kyu.py）
   送る範囲は環境変数 KYU_LINE（S＝S級だけ / all＝全部 / off＝送らない）。LINE の設定が無ければ判定を残すだけ。
   判定は LINE に送らない級の分も DIR/paper_stack/line/YYYY-MM-DD.jsonl に書き、すぐ data ブランチへ送る（予想アシストが30秒ごとに読んで、締切前に出す）。送信は裏で行い、失敗してもオッズの記録は止めない。
 
-全部つないだ展開予想（50〜300倍。計算は ai/tenkai_all.py。予想アシストに出すだけで、LINE には送らない）
-  急落と同じ締切4.1〜2.5分前の最初の記録で7車のレースを判定し、DIR/paper_stack/yosou/YYYY-MM-DD.jsonl に1レース1行で残す（見送りは "t" が空）。
+全部つないだ展開予想（50〜200倍。計算は ai/tenkai_all.py。予想アシストに出すだけで、LINE には送らない）
+  急落と同じ締切4.1〜2.5分前の最初の記録で7車のレースを判定し、DIR/paper_stack/yosou/YYYY-MM-DD.jsonl に1レース1行で残す（見送りは "t" が空か、全部0円）。
   買う目があればすぐ data ブランチへ送る。選手の力は裏で用意し（起動時と、前日分の結果が届いたとき）、用意できるまでは判定しない。
 
 状態の保存: DIR/health/watch_status.json（今どのレースを見ているか、取得件数など。ダッシュボード用）
@@ -507,7 +507,7 @@ def ready_zen(data, d):
 
 
 def judge_zen(data, d, rid, x, r, v, mins):
-    """全部つないだ展開予想で、50〜300倍の買う目を判定する。1レース1回だけ。何が起きてもオッズの記録は止めない"""
+    """全部つないだ展開予想で、50〜200倍の買う目を判定する。1レース1回だけ。何が起きてもオッズの記録は止めない"""
     if x.get("zen") or not LINE_TO <= mins < LINE_FROM or not _ZEN["live"]:
         return
     x["zen"] = True
@@ -519,7 +519,7 @@ def judge_zen(data, d, rid, x, r, v, mins):
         g = _ZEN["live"].judge(r, v)
         _ZEN["done"].append({"race_id": rid, "label": x["label"], "date": d.isoformat(), "venue": r.get("venue"), "race_no": r.get("race_no"), "cls": kyu.cls_of(r),
                              "at": now_jst().isoformat(timespec="seconds"), "min": round(mins, 2), **(g or {"t": []})})
-        if g:
+        if g and any(t[4] for t in g["t"]):
             print(now_jst().strftime("%H:%M"), "展開予想", x["label"], [(t[0], t[1], t[4]) for t in g["t"] if t[4]], flush=True)
     except Exception as e:
         print("  ! 展開予想の判定に失敗", rid, type(e).__name__, e, flush=True)
@@ -536,7 +536,7 @@ def write_zen(data, d):
                 while _ZEN["done"]:
                     rec = _ZEN["done"].pop(0)
                     f.write(json.dumps(rec, ensure_ascii=False) + "\n")
-                    new = new or bool(rec["t"])
+                    new = new or any(t[4] for t in rec["t"])
     except Exception as e:
         print("  ! 展開予想の保存に失敗", e, flush=True)
     return new

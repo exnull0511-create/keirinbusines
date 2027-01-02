@@ -519,7 +519,7 @@ fetch(RAW + "models/sakusen.json?t=" + Date.now()).then(r => r.ok ? r.json() : n
 fetch(RAW + "assist/tenkai_stats.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { TSTAT = j; if (T) drawToday(); }).catch(() => {});
 let RES = {};
 // 締切前の買い目。監視が締切3〜4分前に判定して、すぐ保存する。
-// 展開予想＝今ある情報を全部つないだ展開予想の50〜300倍（ai/tenkai_all.py。目は [目, オッズ, うちの見込み, 傷, 金額の目安]。見送りのレースは目が空）
+// 展開予想＝今ある情報を全部つないだ展開予想の50〜200倍（ai/tenkai_all.py。目は [目, オッズ, うちの見込み, 傷, 金額の目安]。0円の目は出さない。出す目が無いレースは見送り）
 // 急落＝急落×来やすい展開の目（翌朝の記録 ai/kyu.py と同じ計算。S級は LINE にも送る。目は [目, オッズ, 10分前のオッズ]）
 const KQF = {yosou: "展開予想", line: "急落"};
 let KQ = [], KQN0 = -1, KQSKIP = {}, KQOPEN = false, KQERR = false;
@@ -557,7 +557,7 @@ function kqRes(x) {
   return h ? {hit: true, t: `<b class="ok">当たり ${esc(h[0])} ${kqo(h[1])}倍</b>`} : {t: `はずれ（${w.map(([k, o]) => `${esc(k)} ${kqo(o)}倍`).join("、")}）`};
 }
 // 出ている種類だけ説明を付ける
-const kqNote = L => (L.some(x => x.kd === "yosou") ? '<div class="s">展開予想＝市場が安く見ている逃げ方の50〜300倍。金額は目安。過去3年の回収は約101%で、勝てるとは確かめられていません。</div>' : "") +
+const kqNote = L => (L.some(x => x.kd === "yosou") ? '<div class="s">展開予想＝市場が安く見ている逃げ方の50〜200倍。金額は目安。過去3年の回収は約107%ですが、条件を選んだ期間なので良く出やすく、勝てるとは確かめられていません。</div>' : "") +
   (L.some(x => x.kd === "line") ? '<div class="s">急落＝10分前より2割以上下がった、過去に来やすかった展開の目。記録中で、勝てるとは確かめられていません。</div>' : "");
 // 開催場の一覧の上に出す分（同じレースは1つにまとめる）
 function kqHome() {
@@ -576,7 +576,7 @@ function kqRace(r) {
   const X = KQ.filter(y => y.race_id === r.race_id), ot = [...new Set(kqAll().filter(([, q]) => kqOpen(q) && q !== r).map(([, q]) => q))];
   return ot.map(q => `<div class="kql" onclick="go('${esc(q.venue)}', ${q.race_no}, false)">締切前の買い目が出ています：<b>${esc(q.venue)}${q.race_no}R</b> ${untilText(q)} ›</div>`).join("") +
     (X.length ? `<div class="kyq on kqb"><b>締切前の買い目</b> <span class="s">3連単。オッズは締切${Math.round(X[0].min)}分前（${esc(X[0].at.slice(11, 16))}）</span>${X.map(x => kqRows(x) + (kqOpen(r) ? "" : `<div class="s">${kqRes(x).t}</div>`)).join("")}${kqNote(X)}</div>` : "") +
-    (KQSKIP[r.race_id] ? '<div class="s">展開予想は見送り（市場より安い展開に、買える50〜300倍がない）</div>' : "");
+    (KQSKIP[r.race_id] ? '<div class="s">展開予想は見送り（市場より安い展開に、買える50〜200倍がない）</div>' : "");
 }
 function loadMoves() {
   fetch(RAW + "live/moves.json?t=" + Date.now()).then(r => r.ok ? r.json() : null).then(j => { M = j; drawToday(); }).catch(() => {});
@@ -848,7 +848,7 @@ async function zenCard() {
   return box(`<div class="big">${x.roi == null ? "－" : x.roi + "%"}${x.lo != null ? `<small class="s">（偶然の幅 ${x.lo}〜${x.hi}%）</small>` : ""}</div>
     <div class="s">1/3から${Z.days}日　${Z.seen}レース中 ${x.races}レースを買い、${Z.seen - x.races}レースを見送り<br>${x.pts}点で当たり${x.hits}（市場の見込みは${x.exp}）　${yen(x.spend)} → ${yen(x.back)}　一番深いへこみ ${yen(x.dd)}</div>
     ${Z.list.length ? `<details><summary>当たった目（新しい${Z.list.length}本）</summary><div class="s">${Z.list.map(h => `${esc(h.date.slice(5).replace("-", "/"))} ${esc(h.venue)}${h.race_no}R ${esc(h.k)} ${h.pay}倍（${h.yen}円）`).join("<br>")}</div></details>` : ""}
-    <p class="note">過去3年では約101%、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。</p>`);
+    <p class="note">過去3年では約107%（条件を選ぶのに使った期間なので良く出やすい）、当たりは約32レースに1回でした。数か月は偶然で大きくぶれます。</p>`);
 }
 async function kyuCard() {
   const box = b => `<div class="card"><b>急落の狙い方の記録</b><span class="s">（買わずに記録だけ）</span>${b}</div>`;
